@@ -11,6 +11,7 @@ import { CoachDialog } from './src/CoachDialog';
 import { brandTheme, displayFont } from './src/brandTheme';
 import { SiyuanCampusBackdrop, SiyuanFountain } from './src/SiyuanFountain';
 import { CalorieCards, IntakeDialog, WaterDialog, ProfileEditor } from './src/CalorieCards';
+import { WeeklyCard } from './src/WeeklyCard';
 import { SyncDialog } from './src/SyncDialog';
 import { WelcomeScreen } from './src/WelcomeScreen';
 import { buildDemoState } from './src/demoData';
@@ -446,6 +447,7 @@ function CoachApp() {
                 <Text style={styles.link}>日程与训练时间</Text><Icon name="chevron-right" size={16} />
               </Pressable>
             </Card>
+            <WeeklyCard state={state} date={date} />
             {savedReply && savedReply.mood === todayCheckIn.mood.trim() && savedReply.note === (todayCheckIn.note ?? '').trim() &&
               <Card><Text style={styles.cardTitle}>AI 心情回应</Text><Text style={styles.body}>{savedReply.text}</Text></Card>}
             <Card>
