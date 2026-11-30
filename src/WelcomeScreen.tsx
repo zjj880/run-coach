@@ -20,7 +20,7 @@ export function WelcomeScreen({ onDemo, onFresh }: { onDemo: () => void; onFresh
         <Text style={styles.brand}>交我跑</Text>
       </View>
       <Text style={styles.title}>跑步，交给我来陪</Text>
-      <Text style={styles.subtitle}>上海交大跑团训练助手：课表、佳明数据、训练复盘、热量与喝水，一个 App 管完。</Text>
+      <Text style={styles.subtitle}>给校园跑团做的训练助手：课表、佳明数据、训练复盘、热量与喝水，一个 App 管完。</Text>
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>比赛演示版</Text>
