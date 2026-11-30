@@ -12,7 +12,7 @@
 
 本作品参加 **2026 Qoder 高校创造力大赛**（LifeHack 赛道）。
 
-- **在线体验（演示数据）**：<https://zjj880.github.io/run-coach/?demo=1> —— 点「一键体验」即可，无需佳明账号与 AI 密钥
+- **在线体验（演示数据）**：<https://jiaowopao-demo-k4wmmap5w8q.qoder.zone/?demo=1> —— 点「一键体验」即可，无需佳明账号与 AI 密钥
 - Web 静态包：`jiaowopao-web-demo-0.11.6.zip`（可部署到任意静态托管）
 - 演示数据为虚构示例，不含真实用户数据
 
