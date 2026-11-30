@@ -46,6 +46,7 @@ export function WelcomeScreen({ onDemo, onFresh }: { onDemo: () => void; onFresh
         <Text style={styles.secondaryText}>从零开始，连接我自己的佳明</Text>
       </Pressable>
       <Text style={styles.footer}>交我跑 {appVersionLabel} · 数据保存在本机 · 不收集个人信息</Text>
+      <Text style={styles.contest}>2026 Qoder 高校创造力大赛 · LifeHack 赛道参赛作品</Text>
     </ScrollView>
   );
 }
@@ -72,4 +73,5 @@ const styles = StyleSheet.create({
   secondary: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: brandTheme.controlBorder, borderRadius: 12, paddingVertical: 12, backgroundColor: 'white' },
   secondaryText: { color: brandTheme.accent, fontSize: 14, fontWeight: '700' },
   footer: { textAlign: 'center', fontSize: 11.5, color: brandTheme.hint, marginTop: 6, marginBottom: 10 },
+  contest: { textAlign: 'center', fontSize: 10.5, color: brandTheme.hint, marginTop: -6, marginBottom: 10 },
 });
