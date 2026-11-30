@@ -1,10 +1,10 @@
-# 跑步教练
+# 交我跑
 
 [![CI](https://github.com/zjj880/run-coach/actions/workflows/ci.yml/badge.svg)](https://github.com/zjj880/run-coach/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/zjj880/run-coach?include_prereleases&label=release)](https://github.com/zjj880/run-coach/releases)
 
-Expo + React Native + TypeScript 试用版，支持在手机或浏览器上查看。演示课表和反馈保存在当前设备。
+面向校园跑团的训练助手：课表、佳明数据、训练复盘、热量与喝水、手机电脑数据互通。Expo + React Native + TypeScript，本地优先，数据保存在本机。
 
 > ⚠️ **下载前请先阅读 [《使用指南》](docs/使用指南.md)** —— 安装启动、佳明绑定、AI 接口配置、Excel/CSV 导入、训练周期与常见问题都在里面。先读指南再下载，能少走很多弯路。
 
