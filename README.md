@@ -8,15 +8,23 @@ Expo + React Native + TypeScript 试用版，支持在手机或浏览器上查�
 
 > ⚠️ **下载前请先阅读 [《使用指南》](docs/使用指南.md)** —— 安装启动、佳明绑定、AI 接口配置、Excel/CSV 导入、训练周期与常见问题都在里面。先读指南再下载，能少走很多弯路。
 
+## 比赛
+
+本作品参加 **2026 Qoder 高校创造力大赛**（LifeHack 赛道）。
+
+- **在线体验（演示数据）**：【部署后填写 Qoder Sites 地址】?demo=1 —— 点「一键体验」即可，无需佳明账号与 AI 密钥
+- Web 静态包：`jiaowopao-web-demo-0.11.0.zip`（可部署到任意静态托管）
+- 演示数据为虚构示例，不含真实用户数据
+
 ## 下载
 
 > 📖 **下载前请先读 [《使用指南》](docs/使用指南.md)**（约 10 分钟）。安装包不含使用说明文档，遇到问题先对照指南的「常见问题」一节。
 
 | 平台 | 安装包 | 说明 |
 | --- | --- | --- |
-| Windows x64 | [Jiaowopao-Windows-0.10.2-x64.zip](https://github.com/zjj880/run-coach/releases/download/v0.10.2/Jiaowopao-Windows-0.10.2-x64.zip) | 解压后双击 `RunCoach.exe`，目录内文件需放在一起 |
-| Linux x64 | [Jiaowopao-Linux-0.10.2-x64.tar.gz](https://github.com/zjj880/run-coach/releases/download/v0.10.2/Jiaowopao-Linux-0.10.2-x64.tar.gz) | 解压后 `chmod +x RunCoach chrome-sandbox`，再 `./RunCoach` |
-| Android（arm64 内测） | [Jiaowopao-Android-0.10.2.apk](https://github.com/zjj880/run-coach/releases/download/v0.10.2/Jiaowopao-Android-0.10.2.apk) | 本地调试签名，仅 arm64 设备，需允许安装未知来源应用 |
+| Windows x64 | [Jiaowopao-Windows-0.11.0-x64.zip](https://github.com/zjj880/run-coach/releases/download/v0.11.0/Jiaowopao-Windows-0.11.0-x64.zip) | 解压后双击 `RunCoach.exe`，目录内文件需放在一起 |
+| Linux x64 | [Jiaowopao-Linux-0.11.0-x64.tar.gz](https://github.com/zjj880/run-coach/releases/download/v0.11.0/Jiaowopao-Linux-0.11.0-x64.tar.gz) | 解压后 `chmod +x RunCoach chrome-sandbox`，再 `./RunCoach` |
+| Android（arm64 内测） | [Jiaowopao-Android-0.11.0.apk](https://github.com/zjj880/run-coach/releases/download/v0.11.0/Jiaowopao-Android-0.11.0.apk) | 本地调试签名，仅 arm64 设备，需允许安装未知来源应用 |
 
 全部版本、大小与 SHA-256 见 [Releases](https://github.com/zjj880/run-coach/releases)。
 
