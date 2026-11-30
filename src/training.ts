@@ -87,6 +87,8 @@ export type CoachState = {
   demoMode?: boolean;
   /** 是否已经看过首次使用引导。 */
   guideDone?: boolean;
+  /** 演示会话：只在内存中，不写入本地存储，也不覆盖真实数据。 */
+  demoSession?: boolean;
 };
 
 export function notesOnDay(state: CoachState, date: string): TrainingNote[] {

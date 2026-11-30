@@ -161,7 +161,8 @@ function CoachApp() {
   }, []);
 
   useEffect(() => {
-    if (ready && !storageError) AsyncStorage.setItem(key, JSON.stringify(state)).catch(() => setStorageError(true));
+    // 演示会话只在内存里，绝不覆盖用户真实数据
+    if (ready && !storageError && !state.demoSession) AsyncStorage.setItem(key, JSON.stringify(state)).catch(() => setStorageError(true));
   }, [ready, state, storageError]);
 
   const workouts = state.plan.filter((entry) => entry.date === date && entry.current);
@@ -259,6 +260,22 @@ function CoachApp() {
     { tab: '我的', target: mySyncRef, placement: 'top', title: '设备同步与个人信息',
       body: '手机和电脑同一 Wi-Fi 下用 6 位配对码双向合并；这里还能填身高体重，让热量更准。' },
   ];
+
+  async function exitDemo() {
+    try {
+      const saved = await AsyncStorage.getItem(key);
+      if (saved) {
+        const loaded = JSON.parse(saved) as CoachState;
+        const normalized = { ...loaded, onboarded: loaded.onboarded ?? true, demoSession: false };
+        setState(autoClassifyDates(normalized, pendingDates(normalized)).state);
+        setSheet(null);
+        setNotice('已退出演示，回到你自己的数据。');
+        return;
+      }
+    } catch { /* 读取失败则回欢迎页 */ }
+    setState({ ...initialState(date), onboarded: false, demoSession: false });
+    setSheet(null);
+  }
 
   function saveProfile(profile: Profile) {
     setState((current) => ({ ...current, profile }));
@@ -663,10 +680,11 @@ function CoachApp() {
         <Card>
           <View style={styles.tip}><Icon name="flask-outline" size={23} /><View style={styles.tipText}>
             <Text style={styles.cardTitle}>演示与重置</Text><Text style={styles.body}>{state.demoMode
-              ? '当前是比赛演示数据：课表、训练、评估、热量都是示例，可随意点开体验。（2026 Qoder 高校创造力大赛演示版）'
+              ? '当前是比赛演示数据：课表、训练、评估、热量都是示例，不会覆盖你自己的记录。退出演示即可回到真实数据。（2026 Qoder 高校创造力大赛演示版）'
               : '想给同学演示时，可以一键载入示例数据（不会影响你导入前的备份）。'}</Text>
           </View></View>
           <View style={styles.actions}>
+            {state.demoSession && <Action label="退出演示（回到我的数据）" onPress={() => void exitDemo()} />}
             <Action label={state.demoMode ? '重新载入演示数据' : '载入演示数据'} secondary onPress={() => setState(buildDemoState(date))} />
             <Action label="查看使用引导" secondary onPress={() => setState((current) => ({ ...current, guideDone: false }))} />
             <Action label="查看欢迎页" secondary onPress={() => setState((current) => ({ ...current, onboarded: false }))} />

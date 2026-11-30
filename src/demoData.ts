@@ -129,6 +129,7 @@ export function buildDemoState(today: string): CoachState {
     skipped: [addDays(today, -7)],
     demoMetrics: true,
     demoMode: true,
+    demoSession: true,
     onboarded: true,
     guideDone: false,
     weatherEnabled: true,
