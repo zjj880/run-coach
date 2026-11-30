@@ -432,7 +432,8 @@ function CoachApp() {
             <Text style={styles.pillText}>{garmin ? '佳明中国区' : state.demoMetrics ? '演示数据' : '待同步'}</Text></View>
         </View>
         <View style={[styles.pageGrid, wide && styles.pageGridWide]}>
-          <View style={[styles.column, wide && styles.mainColumn]}>
+          {/* 第一栏：身体状态 + 今日建议 */}
+          <View style={[styles.column, wide && styles.wideColumn]}>
             <Card>
               <Text style={styles.cardTitle}>今早起床感受</Text>
               <Options values={sensations} selected={state.checkIns[date] ? [state.checkIns[date].sensation] : []} onPress={saveFeeling} />
@@ -460,7 +461,9 @@ function CoachApp() {
               </View>
             </Card>}
           </View>
-          <View style={[styles.column, wide && styles.sideColumn]}>
+
+          {/* 第二栏：日程 + 晨间数据 + 休息饮食 */}
+          <View style={[styles.column, wide && styles.wideColumn]}>
             <Card>
               <Text style={styles.cardTitle}>今日可训练时段</Text>
               <Text style={styles.body}>{chosen ? '已标注 ' + rangeLabel(chosen) + ' · ' + (chosen.end - chosen.start) + ' 分钟'
@@ -472,9 +475,6 @@ function CoachApp() {
                 <Text style={styles.link}>日程与训练时间</Text><Icon name="chevron-right" size={16} />
               </Pressable>
             </Card>
-            <WeeklyCard state={state} date={date} />
-            {savedReply && savedReply.mood === todayCheckIn.mood.trim() && savedReply.note === (todayCheckIn.note ?? '').trim() &&
-              <Card><Text style={styles.cardTitle}>AI 心情回应</Text><Text style={styles.body}>{savedReply.text}</Text></Card>}
             <Card>
               <View style={styles.rowBetween}><Text style={styles.cardTitle}>晨间数据</Text><Text style={styles.small}>
                 {garmin ? garmin.date === date ? '今天 ' + garminTime : '今天尚未同步' : state.demoMetrics ? '演示数据' : '尚未同步'}
@@ -497,9 +497,16 @@ function CoachApp() {
               <View style={styles.rule} />
               <View style={styles.tip}><Icon name="food-apple-outline" /><View style={styles.tipText}><Text style={styles.cardTitle}>饮食</Text><Text style={styles.body}>{confirmed?.nutrition ?? advice.nutrition}</Text></View></View>
             </Card>
+          </View>
+
+          {/* 第三栏：周报 + AI 回应 + 热量与喝水 */}
+          <View style={[styles.column, wide && styles.wideColumn]}>
+            <WeeklyCard state={state} date={date} />
+            {savedReply && savedReply.mood === todayCheckIn.mood.trim() && savedReply.note === (todayCheckIn.note ?? '').trim() &&
+              <Card><Text style={styles.cardTitle}>AI 心情回应</Text><Text style={styles.body}>{savedReply.text}</Text></Card>}
             <View ref={calorieRef}>
-            <CalorieCards state={state} date={date}
-              onProfile={() => open({ type: 'profile' })} onIntake={() => open({ type: 'intake' })} onWater={() => open({ type: 'water' })} />
+              <CalorieCards state={state} date={date}
+                onProfile={() => open({ type: 'profile' })} onIntake={() => open({ type: 'intake' })} onWater={() => open({ type: 'water' })} />
             </View>
           </View>
         </View>
@@ -740,7 +747,7 @@ function CoachApp() {
         </ScrollView>
       </View>
       {!wide && <View style={styles.bottom}><Navigation current={tab} onSelect={selectTab} mobile /></View>}
-      {ready && state.onboarded && !state.guideDone && (
+      {ready && state.onboarded && !state.guideDone && !(Platform.OS === 'web' && typeof window !== 'undefined' && /[?&]guide=0/.test(window.location.search)) && (
         <GuidedTour
           steps={tourSteps}
           initialIndex={Platform.OS === 'web' && typeof window !== 'undefined'
@@ -1001,17 +1008,18 @@ const styles = StyleSheet.create({
   todayHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   version: { textAlign: 'center', color: brandTheme.hint, fontSize: 12, marginTop: 6, marginBottom: 4 },
   content: { width: '100%', maxWidth: 1120, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 18, paddingBottom: 22, gap: 12 },
-  contentWithArtwork: { paddingRight: 292 },
+  contentWithArtwork: { paddingLeft: 130, paddingRight: 40 },
   pageHeading: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', minHeight: 74, gap: 8 },
   date: { color: accent, fontSize: 13, fontWeight: '700', marginBottom: 3 },
   heading: { fontFamily: displayFont, color: ink, fontSize: 36, letterSpacing: 1.5 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: tint, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 7 },
   pillText: { fontSize: 12, fontWeight: '700', color: accent },
   pageGrid: { gap: 10 },
-  pageGridWide: { flexDirection: 'row', alignItems: 'flex-start' },
+  pageGridWide: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   column: { gap: 10, minWidth: 0 },
   mainColumn: { flex: 1.15 },
   sideColumn: { flex: 1 },
+  wideColumn: { flex: 1, minWidth: 0 },
   hero: { backgroundColor: brandTheme.wash, borderRadius: 15, padding: 19, gap: 8 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   heroLabel: { color: brandTheme.onWashAccent, fontSize: 13, fontWeight: '700' },
