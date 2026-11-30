@@ -12,6 +12,8 @@ import { brandTheme, displayFont } from './src/brandTheme';
 import { SiyuanCampusBackdrop, SiyuanFountain } from './src/SiyuanFountain';
 import { CalorieCards, IntakeDialog, WaterDialog, ProfileEditor } from './src/CalorieCards';
 import { SyncDialog } from './src/SyncDialog';
+import { WelcomeScreen } from './src/WelcomeScreen';
+import { buildDemoState } from './src/demoData';
 import { appVersionLabel } from './src/version';
 import { waterGoalMl, type IntakeEntry, type Profile, type WaterEntry } from './src/nutrition';
 import type { CoachDay } from './src/coach';
@@ -113,7 +115,14 @@ function CoachApp() {
   const wide = width >= 820;
   const [state, setState] = useState(() => initialState(date));
   const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState<Tab>('今天');
+  const [tab, setTab] = useState<Tab>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const match = /[?&]tab=([^&]+)/.exec(window.location.search);
+      const requested = match ? decodeURIComponent(match[1]) : '';
+      if ((tabs as readonly string[]).includes(requested)) return requested as Tab;
+    }
+    return '今天';
+  });
   const [week, setWeek] = useState(0);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [notice, setNotice] = useState('');
@@ -125,10 +134,16 @@ function CoachApp() {
 
   useEffect(() => {
     let mounted = true;
+    const demoFromUrl = Platform.OS === 'web' && typeof window !== 'undefined' && /(?:^|[?&])demo=1/.test(window.location.search);
     AsyncStorage.getItem(key).then((saved) => {
+      if (mounted && demoFromUrl) {
+        setState(buildDemoState(date));
+        return;
+      }
       if (mounted && saved) {
         const loaded = JSON.parse(saved) as CoachState;
-        setState(autoClassifyDates(loaded, pendingDates(loaded)).state);
+        const normalized = { ...loaded, onboarded: loaded.onboarded ?? true };
+        setState(autoClassifyDates(normalized, pendingDates(normalized)).state);
       }
     }).catch(() => { if (mounted) setStorageError(true); }).finally(() => {
       if (mounted) setReady(true);
@@ -608,6 +623,17 @@ function CoachApp() {
           <View style={styles.actions}><Action label="同步手机与电脑" onPress={() => open({ type: 'sync' })} /></View>
         </Card>
         <Card>
+          <View style={styles.tip}><Icon name="flask-outline" size={23} /><View style={styles.tipText}>
+            <Text style={styles.cardTitle}>演示与重置</Text><Text style={styles.body}>{state.demoMode
+              ? '当前是比赛演示数据：课表、训练、评估、热量都是示例，可随意点开体验。'
+              : '想给同学演示时，可以一键载入示例数据（不会影响你导入前的备份）。'}</Text>
+          </View></View>
+          <View style={styles.actions}>
+            <Action label={state.demoMode ? '重新载入演示数据' : '载入演示数据'} secondary onPress={() => setState(buildDemoState(date))} />
+            <Action label="查看欢迎页" secondary onPress={() => setState((current) => ({ ...current, onboarded: false }))} />
+          </View>
+        </Card>
+        <Card>
           <View style={styles.tip}><Icon name="creation-outline" size={23} /><View style={styles.tipText}>
             <Text style={styles.cardTitle}>AI 接口</Text><Text style={styles.body}>配置模型和 API 密钥，用于课表、训练和心情回应。</Text>
           </View></View>
@@ -639,6 +665,18 @@ function CoachApp() {
           </View>
         </Card>}
         <Text style={styles.version}>交我跑 {appVersionLabel} · 数据保存在本机</Text>
+      </View>
+    );
+  }
+
+  if (ready && !state.onboarded) {
+    return (
+      <View style={styles.shell}>
+        <StatusBar style="dark" />
+        <WelcomeScreen
+          onDemo={() => setState(buildDemoState(date))}
+          onFresh={() => setState({ ...initialState(date), onboarded: true })}
+        />
       </View>
     );
   }

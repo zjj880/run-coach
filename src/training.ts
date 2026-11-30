@@ -81,6 +81,10 @@ export type CoachState = {
   intake?: IntakeEntry[];
   /** 饮水记录（毫升）。 */
   water?: WaterEntry[];
+  /** 是否已经过欢迎页（首次安装为 false，演示模式为 true）。 */
+  onboarded?: boolean;
+  /** 比赛演示模式：界面会提示这是示例数据。 */
+  demoMode?: boolean;
 };
 
 export function notesOnDay(state: CoachState, date: string): TrainingNote[] {
@@ -221,6 +225,23 @@ export function initialState(today: string): CoachState {
       { id: 'demo-history-2', date: addDays(today, -4), time: '18:40', title: '轻松跑', minutes: 35, km: 5.9, averageHr: 139, role: '主课' },
     ],
     checkIns: {}, skipped: [], demoMetrics: true,
+  };
+}
+
+/** 演示数据的基础状态：空课表 + 演示健康指标，由 src/demoData.ts 填充内容。 */
+export function initialDemoState(today: string): CoachState {
+  return {
+    cycleStart: weekStart(today),
+    weeks: 8,
+    plan: [],
+    activities: [],
+    checkIns: {},
+    skipped: [],
+    demoMetrics: true,
+    demoMode: true,
+    onboarded: true,
+    weatherEnabled: true,
+    garmin: { date: today, syncedAt: new Date().toISOString(), health: demoHealth, unavailable: [] },
   };
 }
 
