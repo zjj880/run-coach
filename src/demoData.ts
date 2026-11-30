@@ -101,11 +101,11 @@ const demoNotes = (today: string): TrainingNote[] => [
   { id: 'demo-note-5', date: addDays(today, -2), kind: '学习', title: '节奏跑体会', text: '阈值段前 2 分钟呼吸偏急，稳定后转顺；下次把首段配速放慢 3–5 秒。' },
 ];
 
-const periods: TrainingPeriod[] = [
-  { id: 'demo-period-1', name: '基础期', from: addDays(weekStart('2026-09-14'), 0), to: '2026-10-11' },
-  { id: 'demo-period-2', name: '专项期', from: '2026-10-12', to: '2026-11-15' },
-  { id: 'demo-period-3', name: '调整期', from: '2026-11-16', to: '2026-11-21' },
-  { id: 'demo-period-4', name: '比赛期', from: '2026-11-22', to: '2026-11-22' },
+const demoPeriods = (today: string): TrainingPeriod[] => [
+  { id: 'demo-period-1', name: '基础期', from: addDays(today, -20), to: addDays(today, -14) },
+  { id: 'demo-period-2', name: '专项期', from: addDays(today, -13), to: addDays(today, -7) },
+  { id: 'demo-period-3', name: '调整期', from: addDays(today, -6), to: addDays(today, -3) },
+  { id: 'demo-period-4', name: '比赛期', from: addDays(today, -2), to: today },
 ];
 
 export function buildDemoState(today: string): CoachState {
@@ -184,7 +184,7 @@ export function buildDemoState(today: string): CoachState {
       manual: { [today]: [{ start: 540, end: 660, title: '组会' }] },
       selected: { [today]: { start: 1140, end: 1230 } },
     },
-    periods,
+    periods: demoPeriods(today),
     notes: demoNotes(today),
     profile: demoProfile,
     intake: [
