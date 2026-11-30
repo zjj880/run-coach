@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode , type ComponentRef } from 'react';
 import { AppState, KeyboardAvoidingView, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AiSettings, errorMessage, PlanImport, requestMoodReply, TrainingReviewDialog } from './src/AiTools';
@@ -14,7 +14,7 @@ import { CalorieCards, IntakeDialog, WaterDialog, ProfileEditor } from './src/Ca
 import { WeeklyCard } from './src/WeeklyCard';
 import { SyncDialog } from './src/SyncDialog';
 import { WelcomeScreen } from './src/WelcomeScreen';
-import { FeatureGuide } from './src/FeatureGuide';
+import { GuidedTour, type TourStep } from './src/GuidedTour';
 import { buildDemoState } from './src/demoData';
 import { appVersionLabel } from './src/version';
 import { waterGoalMl, type IntakeEntry, type Profile, type WaterEntry } from './src/nutrition';
@@ -132,6 +132,13 @@ function CoachApp() {
   const [details, setDetails] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const syncLock = useRef(false);
+  const heroRef = useRef<ComponentRef<typeof View> | null>(null);
+  const calorieRef = useRef<ComponentRef<typeof View> | null>(null);
+  const planRef = useRef<ComponentRef<typeof View> | null>(null);
+  const recordsRef = useRef<ComponentRef<typeof View> | null>(null);
+  const mySyncRef = useRef<ComponentRef<typeof View> | null>(null);
+  const guideScrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const guideScrollY = useRef(0);
   const lastAutoAttempt = useRef(0);
 
   useEffect(() => {
@@ -240,6 +247,19 @@ function CoachApp() {
     });
   }
 
+  const tourSteps: TourStep[] = [
+    { tab: '今天', target: heroRef, placement: 'bottom', title: '今天：先看身体再决定强度',
+      body: '晨间打卡后这里给出今天怎么练；身体不适或疲劳时会自动降低强度建议。' },
+    { tab: '今天', target: calorieRef, placement: 'top', title: '热量与喝水',
+      body: '这里算出今天还能吃多少千卡：基础代谢 + 日常活动 + 运动消耗，跑完自动增加。' },
+    { tab: '课表', target: planRef, placement: 'bottom', title: '课表：计划 / 实际 / 评估',
+      body: '左列计划、中间实际、右边可以生成复盘。状态不好时点「调整」，缩短或降强度都会留记录。' },
+    { tab: '记录', target: recordsRef, placement: 'bottom', title: '记录：训练与笔记',
+      body: '按月份和训练阶段查看历史训练，每条都标着消耗热量；切到「训练笔记」记录力量、跑技、恢复和比赛。' },
+    { tab: '我的', target: mySyncRef, placement: 'top', title: '设备同步与个人信息',
+      body: '手机和电脑同一 Wi-Fi 下用 6 位配对码双向合并；这里还能填身高体重，让热量更准。' },
+  ];
+
   function saveProfile(profile: Profile) {
     setState((current) => ({ ...current, profile }));
     setSheet(null);
@@ -285,9 +305,13 @@ function CoachApp() {
   }
 
   function recordsContent() {
-    return <RecordsView state={state} onEditPeriods={() => open({ type: 'periods' })} onImportRecords={() => open({ type: 'recordImport' })}
-      onClassify={(activity) => open({ type: 'classify', activity })}
-      onReview={(day) => open({ type: 'review', date: day })} />;
+    return (
+      <View ref={recordsRef}>
+        <RecordsView state={state} onEditPeriods={() => open({ type: 'periods' })} onImportRecords={() => open({ type: 'recordImport' })}
+          onClassify={(activity) => open({ type: 'classify', activity })}
+          onReview={(day) => open({ type: 'review', date: day })} />
+      </View>
+    );
   }
   function saveHistory(history: GarminHistory) {
     const dates = history.activities.map((item) => item.date);
@@ -416,7 +440,7 @@ function CoachApp() {
                 <Text style={styles.link}>补充晨间打卡 · 不适、心情和备注</Text><Icon name="chevron-right" size={16} />
               </Pressable>
             </Card>
-            <View style={styles.hero}>
+            <View ref={heroRef} style={styles.hero}>
               <View style={styles.heroTop}><Icon name="run-fast" color={brandTheme.onWashAccent} size={23} />
                 <Text style={styles.heroLabel}>{confirmed ? '已确认方案' : '初步建议 · ' + advice.label}</Text></View>
               <Text style={styles.heroTitle}>{confirmed?.title ?? advice.title}</Text>
@@ -473,8 +497,10 @@ function CoachApp() {
               <View style={styles.rule} />
               <View style={styles.tip}><Icon name="food-apple-outline" /><View style={styles.tipText}><Text style={styles.cardTitle}>饮食</Text><Text style={styles.body}>{confirmed?.nutrition ?? advice.nutrition}</Text></View></View>
             </Card>
+            <View ref={calorieRef}>
             <CalorieCards state={state} date={date}
               onProfile={() => open({ type: 'profile' })} onIntake={() => open({ type: 'intake' })} onWater={() => open({ type: 'water' })} />
+            </View>
           </View>
         </View>
       </>
@@ -510,6 +536,7 @@ function CoachApp() {
             <Action label="识别导入" icon="file-import-outline" onPress={() => open({ type: 'planImport' })} />
           </View>
         </View>
+        <View ref={planRef}>
         <Card>
           <View style={styles.actions}><Action label={syncing ? '同步中…' : '立即同步佳明'} icon="sync" secondary disabled={syncing} onPress={startGarminSync} /></View>
           <View style={styles.rowBetween}>
@@ -589,6 +616,7 @@ function CoachApp() {
             );
           })}
         </Card>
+        </View>
       </View>
     );
   }
@@ -619,12 +647,12 @@ function CoachApp() {
           </View></View>
           <View style={styles.actions}><Action label={state.profile ? '修改个人信息' : '填写个人信息'} onPress={() => open({ type: 'profile' })} /></View>
         </Card>
-        <Card>
+        <View ref={mySyncRef}><Card>
           <View style={styles.tip}><Icon name="sync" size={23} /><View style={styles.tipText}>
             <Text style={styles.cardTitle}>设备同步</Text><Text style={styles.body}>手机和电脑连同一个 Wi-Fi，输入 6 位配对码即可双向合并训练记录、打卡、笔记和饮食。</Text>
           </View></View>
           <View style={styles.actions}><Action label="同步手机与电脑" onPress={() => open({ type: 'sync' })} /></View>
-        </Card>
+        </Card></View>
         <Card>
           <View style={styles.tip}><Icon name="flask-outline" size={23} /><View style={styles.tipText}>
             <Text style={styles.cardTitle}>演示与重置</Text><Text style={styles.body}>{state.demoMode
@@ -678,7 +706,7 @@ function CoachApp() {
       <View style={styles.shell}>
         <StatusBar style="dark" />
         <WelcomeScreen
-          onDemo={() => setState(buildDemoState(date))}
+          onDemo={() => { setState(buildDemoState(date)); setTab('今天'); }}
           onFresh={() => setState({ ...initialState(date), onboarded: true })}
         />
       </View>
@@ -702,7 +730,8 @@ function CoachApp() {
           <Image source={require('./assets/campus-siyuan.png')} accessible={false} resizeMode="cover"
             style={[styles.campusPrint, !wide && styles.campusPrintNarrow]} />
         </View>}
-        <ScrollView key={tab} style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView key={tab} ref={guideScrollRef} style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled"
+          onScroll={(event) => { guideScrollY.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}>
           <View style={[styles.content, width >= 1120 && tab === '今天' && styles.contentWithArtwork]}>
             {storageError && <Text accessibilityRole="alert" style={styles.notice}>本地存储不可用，本次修改可能无法保留。</Text>}
             {notice !== '' && !sheet && <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text>}
@@ -711,7 +740,20 @@ function CoachApp() {
         </ScrollView>
       </View>
       {!wide && <View style={styles.bottom}><Navigation current={tab} onSelect={selectTab} mobile /></View>}
-      {ready && state.onboarded && !state.guideDone && <FeatureGuide onClose={() => setState((current) => ({ ...current, guideDone: true }))} />}
+      {ready && state.onboarded && !state.guideDone && (
+        <GuidedTour
+          steps={tourSteps}
+          initialIndex={Platform.OS === 'web' && typeof window !== 'undefined'
+            ? Math.max(0, Math.min(tourSteps.length - 1, (Number((/[?&]tour=(\d+)/.exec(window.location.search) ?? [])[1]) || 0) - 1))
+            : 0}
+          onEnterStep={(stepIndex) => setTab(tourSteps[stepIndex].tab)}
+          onEnsureVisible={(windowY) => {
+            const target = Math.max(0, guideScrollY.current + windowY - 170);
+            guideScrollRef.current?.scrollTo({ y: target, animated: true });
+          }}
+          onDone={() => setState((current) => ({ ...current, guideDone: true }))}
+        />
+      )}
       {sheet?.type === 'aiSettings' && <AiSettings onClose={closeSheet} />}
       {sheet?.type === 'coach' && <CoachDialog day={coaching} context={coachContext} onSave={saveCoaching} onClose={closeSheet} />}
       {sheet?.type === 'garmin' && <GarminSetup date={date} latest={garmin} onSync={saveGarmin} onDisconnect={disconnectGarmin} onClose={closeSheet} />}
