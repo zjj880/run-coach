@@ -90,7 +90,7 @@ const checkIn = (patch: Partial<CheckIn> = {}): CheckIn => ({
 
 const demoProfile: Profile = {
   sex: '男', age: 22, heightCm: 175, weightKg: 63, bodyFatPct: 14,
-  activityLevel: '轻度', goal: '减脂', rateKgPerWeek: 0.5,
+  activityLevel: '轻度', goal: '维持',
 };
 
 const demoNotes = (today: string): TrainingNote[] => [
