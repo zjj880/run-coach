@@ -242,6 +242,18 @@ export function TrainingReviewDialog({ input, activities, saved, onSave, onClose
   const ready = canReviewTraining(input);
   const { planned, compared, deltaMinutes } = trainingComparison(input);
   const working = busy || loadingDetails || asking;
+  const planMinutes = input.plan.reduce((sum, item) => sum + (item.minutes ?? 0), 0);
+  const actualMinutes = activities.reduce((sum, item) => sum + item.minutes, 0);
+  const actualKm = activities.reduce((sum, item) => sum + item.km, 0);
+  const durationRatio = planMinutes > 0 ? actualMinutes / planMinutes : 0;
+  const overMinutes = actualMinutes - planMinutes;
+  // 评估输入不包含计划里程，里程条以 20 公里作为参考上限。
+  const kmReference = 20;
+  const kmRatio = kmReference > 0 ? actualKm / kmReference : 0;
+  const barWidth = (ratio: number) => Math.min(100, Math.max(0, Math.round(ratio * 100))) + '%';
+  const durationSummary = planMinutes > 0
+    ? overMinutes > 0 ? '超出 ' + minutesLabel(overMinutes) : overMinutes < 0 ? '还差 ' + minutesLabel(-overMinutes) : '与计划一致'
+    : '无计划时长';
 
   async function evaluate() {
     setBusy(true);
@@ -289,6 +301,20 @@ export function TrainingReviewDialog({ input, activities, saved, onSave, onClose
     {onLoadDetails && <Button secondary label={loadingDetails ? '正在读取…' : '同步佳明明细与 FIT'} disabled={working} onPress={() => void loadDetails()} />}
     <Button label={busy ? '正在评估…' : saved ? '重新评估' : '用 AI 评估'} disabled={working || !ready} onPress={evaluate} />
   </>}>
+    <View style={styles.compare}>
+      <Text style={styles.summaryLine}>计划 {input.plan.length} 项 · {planMinutes > 0 ? minutesLabel(planMinutes) : '未填时长'}</Text>
+      <View style={styles.compareRow}>
+        <Text style={styles.compareLabel}>时长</Text>
+        <View style={styles.compareTrack}><View style={[styles.compareFill, styles.compareFillTime, { width: barWidth(durationRatio) }]} /></View>
+        <Text style={[styles.compareValue, overMinutes > 0 && styles.compareOver]}>{durationSummary}</Text>
+      </View>
+      <Text style={styles.summaryLine}>实际 {activities.length} 条 · {minutesLabel(actualMinutes)}{actualKm > 0 ? ' · ' + roundTo(actualKm, 1) + ' 公里' : ''}</Text>
+      {actualKm > 0 && <View style={styles.compareRow}>
+        <Text style={styles.compareLabel}>里程</Text>
+        <View style={styles.compareTrack}><View style={[styles.compareFill, { width: barWidth(kmRatio) }]} /></View>
+        <Text style={styles.compareValue}>{roundTo(actualKm, 1)} / {kmReference} 公里</Text>
+      </View>}
+    </View>
     <View style={styles.summary}>
       <Text style={styles.small}>{input.date}</Text>
       <Text style={styles.summaryLine}>计划 · {input.plan.map((item) => item.type).join('、') || '未安排'}{planned !== null ? ' ' + minutesLabel(planned) : ''}</Text>
@@ -536,6 +562,14 @@ const styles = StyleSheet.create({
   notice: { backgroundColor: brandTheme.tint, color: brandTheme.ink, fontSize: 13, lineHeight: 19, borderRadius: 8, padding: 10 },
   summary: { gap: 3, padding: 10, borderRadius: 10, backgroundColor: brandTheme.soft },
   summaryLine: { color: brandTheme.ink, fontSize: 14, fontWeight: '700', lineHeight: 20 },
+  compare: { gap: 4, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: brandTheme.border, backgroundColor: 'white' },
+  compareRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  compareLabel: { fontSize: 12, color: brandTheme.muted, width: 28 },
+  compareTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: brandTheme.soft, overflow: 'hidden' },
+  compareFill: { height: 8, borderRadius: 4, backgroundColor: brandTheme.accent },
+  compareFillTime: { backgroundColor: brandTheme.wash },
+  compareValue: { fontSize: 12, color: brandTheme.muted, minWidth: 96, textAlign: 'right' },
+  compareOver: { color: brandTheme.accent, fontWeight: '800' },
   activityRow: { padding: 11, borderWidth: 1, borderColor: brandTheme.border, borderRadius: 11, gap: 5 },
   bubble: { backgroundColor: brandTheme.soft, borderRadius: 10, padding: 10, gap: 3 },
   mine: { marginLeft: 28, backgroundColor: brandTheme.paper },
