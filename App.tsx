@@ -625,7 +625,7 @@ function CoachApp() {
         <Card>
           <View style={styles.tip}><Icon name="flask-outline" size={23} /><View style={styles.tipText}>
             <Text style={styles.cardTitle}>演示与重置</Text><Text style={styles.body}>{state.demoMode
-              ? '当前是比赛演示数据：课表、训练、评估、热量都是示例，可随意点开体验。'
+              ? '当前是比赛演示数据：课表、训练、评估、热量都是示例，可随意点开体验。（2026 Qoder 高校创造力大赛演示版）'
               : '想给同学演示时，可以一键载入示例数据（不会影响你导入前的备份）。'}</Text>
           </View></View>
           <View style={styles.actions}>
