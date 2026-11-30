@@ -1,7 +1,7 @@
 import { brandTheme, displayFont } from './brandTheme';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { dateLabel, periodTotals, visibleActivities, type Activity, type CoachState, type TrainingNote } from './training';
+import { dateLabel, noteKinds, periodTotals, visibleActivities, type Activity, type CoachState, type NoteKind, type TrainingNote } from './training';
 import { activityCalories } from './nutrition';
 
 const pace = (activity: Activity) => {
@@ -22,8 +22,10 @@ export function RecordsView({ state, onEditPeriods, onImportRecords, onClassify,
   onEditNote?: (note?: TrainingNote) => void;
 }) {
   const [mode, setMode] = useState<'activities' | 'notes'>('activities');
+  const [noteFilter, setNoteFilter] = useState<'全部' | NoteKind>('全部');
   const activities = useMemo(() => [...visibleActivities(state)].sort((left, right) => (right.date + right.time).localeCompare(left.date + left.time)), [state]);
   const notes = useMemo(() => [...(state.notes ?? [])].sort((left, right) => right.date.localeCompare(left.date)), [state]);
+  const shownNotes = noteFilter === '全部' ? notes : notes.filter((note) => note.kind === noteFilter);
   const totals = useMemo(() => periodTotals(state), [state]);
   const [filter, setFilter] = useState<string>('全部');
   const periods = state.periods ?? [];
@@ -40,7 +42,7 @@ export function RecordsView({ state, onEditPeriods, onImportRecords, onClassify,
     else groups.push({ month, items: [activity] });
   }
   const noteGroups: { month: string; items: TrainingNote[] }[] = [];
-  for (const note of notes) {
+  for (const note of shownNotes) {
     const month = monthLabel(note.date);
     const last = noteGroups[noteGroups.length - 1];
     if (last && last.month === month) last.items.push(note);
@@ -53,7 +55,7 @@ export function RecordsView({ state, onEditPeriods, onImportRecords, onClassify,
       <View style={styles.heading}>
         <View>
           <Text style={styles.sub}>
-            {mode === 'activities' ? shown.length + ' 条活动 · 共 ' + totalKm + ' 公里' : notes.length + ' 条笔记'}
+            {mode === 'activities' ? shown.length + ' 条活动 · 共 ' + totalKm + ' 公里' : shownNotes.length + ' 条笔记'}
           </Text>
           <Text accessibilityRole="header" style={styles.title}>记录</Text>
         </View>
@@ -131,6 +133,10 @@ export function RecordsView({ state, onEditPeriods, onImportRecords, onClassify,
           </View>
         )}
       </> : <>
+        <View style={styles.chips}>
+          <Chip label="全部" active={noteFilter === '全部'} onPress={() => setNoteFilter('全部')} />
+          {noteKinds.map((kind) => <Chip key={kind} label={kind} active={noteFilter === kind} onPress={() => setNoteFilter(kind)} />)}
+        </View>
         {onEditNote && <View style={styles.actions}>
           <Pressable accessibilityRole="button" onPress={() => onEditNote()} style={styles.button}>
             <Text style={styles.buttonText}>＋ 添加笔记</Text>
@@ -140,21 +146,35 @@ export function RecordsView({ state, onEditPeriods, onImportRecords, onClassify,
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>还没有训练笔记</Text>
             <Text style={styles.small}>记录力量、跑技、恢复、比赛与学习心得；导入 Excel 时会自动从「力量与跑技动作」「恢复与比赛」两张表生成笔记。</Text>
+            <Text style={styles.small}>可以在导入 Excel 时自动生成。</Text>
+          </View>
+        )}
+        {notes.length > 0 && shownNotes.length === 0 && (
+          <View style={styles.empty}>
+            <Text style={styles.small}>该类型暂无笔记，切换筛选查看其他记录。</Text>
           </View>
         )}
         {noteGroups.map((group) => (
           <View key={group.month} style={styles.group}>
             <Text style={styles.groupLabel}>{group.month}</Text>
-            {group.items.map((note) => <Pressable key={note.id} accessibilityRole="button" onPress={() => onEditNote?.(note)} style={styles.note}>
-              <View style={styles.rowBetween}>
-                <View style={styles.noteHead}>
-                  <Text style={[styles.kind, { color: kindColor[note.kind] ?? brandTheme.accent }]}>{note.kind}</Text>
-                  <Text style={styles.activityTitle}>{note.title ?? dateLabel(note.date)}</Text>
+            <View style={styles.timeline}>
+              <View style={styles.timelineLine} />
+              {group.items.map((note) => (
+                <View key={note.id} style={styles.timelineRow}>
+                  <View style={[styles.timelineDot, { backgroundColor: kindColor[note.kind] ?? brandTheme.accent }]} />
+                  <Pressable accessibilityRole="button" onPress={() => onEditNote?.(note)} style={[styles.note, styles.timelineCard]}>
+                    <View style={styles.rowBetween}>
+                      <View style={styles.noteHead}>
+                        <Text style={[styles.kind, { color: kindColor[note.kind] ?? brandTheme.accent }]}>{note.kind}</Text>
+                        <Text style={styles.activityTitle}>{note.title ?? dateLabel(note.date)}</Text>
+                      </View>
+                      <Text style={styles.small}>{note.date.slice(5)}</Text>
+                    </View>
+                    <Text style={styles.noteText} numberOfLines={4}>{note.text}</Text>
+                  </Pressable>
                 </View>
-                <Text style={styles.small}>{note.date.slice(5)}</Text>
-              </View>
-              <Text style={styles.noteText} numberOfLines={4}>{note.text}</Text>
-            </Pressable>)}
+              ))}
+            </View>
           </View>
         ))}
       </>}
@@ -204,6 +224,11 @@ const styles = StyleSheet.create({
   empty: { backgroundColor: '#fff', borderWidth: 1, borderColor: brandTheme.border, borderRadius: 14, padding: 16, gap: 5 },
   emptyTitle: { color: brandTheme.ink, fontSize: 15, fontWeight: '800' },
   note: { backgroundColor: '#fff', borderWidth: 1, borderColor: brandTheme.border, borderRadius: 12, padding: 12, gap: 4 },
+  timeline: { position: 'relative', gap: 8 },
+  timelineLine: { position: 'absolute', left: 5, top: 10, bottom: 10, width: 1, backgroundColor: brandTheme.border },
+  timelineRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  timelineDot: { width: 11, height: 11, borderRadius: 6, marginTop: 14 },
+  timelineCard: { flex: 1 },
   noteHead: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   kind: { fontSize: 12, fontWeight: '800' },
   noteText: { color: brandTheme.bodyInk, fontSize: 13, lineHeight: 19 },
