@@ -85,6 +85,8 @@ export type CoachState = {
   onboarded?: boolean;
   /** 比赛演示模式：界面会提示这是示例数据。 */
   demoMode?: boolean;
+  /** 是否已经看过首次使用引导。 */
+  guideDone?: boolean;
 };
 
 export function notesOnDay(state: CoachState, date: string): TrainingNote[] {

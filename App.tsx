@@ -14,6 +14,7 @@ import { CalorieCards, IntakeDialog, WaterDialog, ProfileEditor } from './src/Ca
 import { WeeklyCard } from './src/WeeklyCard';
 import { SyncDialog } from './src/SyncDialog';
 import { WelcomeScreen } from './src/WelcomeScreen';
+import { FeatureGuide } from './src/FeatureGuide';
 import { buildDemoState } from './src/demoData';
 import { appVersionLabel } from './src/version';
 import { waterGoalMl, type IntakeEntry, type Profile, type WaterEntry } from './src/nutrition';
@@ -632,6 +633,7 @@ function CoachApp() {
           </View></View>
           <View style={styles.actions}>
             <Action label={state.demoMode ? '重新载入演示数据' : '载入演示数据'} secondary onPress={() => setState(buildDemoState(date))} />
+            <Action label="查看使用引导" secondary onPress={() => setState((current) => ({ ...current, guideDone: false }))} />
             <Action label="查看欢迎页" secondary onPress={() => setState((current) => ({ ...current, onboarded: false }))} />
           </View>
         </Card>
@@ -709,6 +711,7 @@ function CoachApp() {
         </ScrollView>
       </View>
       {!wide && <View style={styles.bottom}><Navigation current={tab} onSelect={selectTab} mobile /></View>}
+      {ready && state.onboarded && !state.guideDone && <FeatureGuide onClose={() => setState((current) => ({ ...current, guideDone: true }))} />}
       {sheet?.type === 'aiSettings' && <AiSettings onClose={closeSheet} />}
       {sheet?.type === 'coach' && <CoachDialog day={coaching} context={coachContext} onSave={saveCoaching} onClose={closeSheet} />}
       {sheet?.type === 'garmin' && <GarminSetup date={date} latest={garmin} onSync={saveGarmin} onDisconnect={disconnectGarmin} onClose={closeSheet} />}

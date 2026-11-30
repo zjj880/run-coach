@@ -130,6 +130,7 @@ export function buildDemoState(today: string): CoachState {
     demoMetrics: true,
     demoMode: true,
     onboarded: true,
+    guideDone: false,
     weatherEnabled: true,
     garmin: { date: today, syncedAt: new Date().toISOString(), health: demoHealth, unavailable: [] },
     reviews: {
