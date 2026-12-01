@@ -1,8 +1,10 @@
-import type { Activity, CoachState, WorkoutType } from './training';
+import { activitySource, makeEntry, type Activity, type CoachState, type TrainingNote, type WorkoutType } from './training.ts';
+import type { PlannedRow } from './xlsxImport';
 
 /** CSV 导入：表头支持中英文，列顺序不限；未识别的行记录下来而不是直接失败。 */
 export type ImportRow = {
   date: string;
+  time?: string;
   km?: number;
   minutes?: number;
   averageHr?: number;
@@ -18,6 +20,7 @@ export type ParsedRecords = {
 
 const headerAliases: Record<string, keyof ImportRow> = {
   '日期': 'date', 'date': 'date', '训练日期': 'date',
+  '时间': 'time', '开始时间': 'time', '活动开始时间': 'time', 'time': 'time', 'starttime': 'time', 'start_time': 'time',
   '公里': 'km', '里程': 'km', '距离': 'km', 'km': 'km', 'distance': 'km',
   '分钟': 'minutes', '时长': 'minutes', '时长(分钟)': 'minutes', 'minutes': 'minutes',
   '平均心率': 'averageHr', '心率': 'averageHr', 'averagehr': 'averageHr', 'avg_hr': 'averageHr',
@@ -101,7 +104,7 @@ const normalizeDate = (value: string): string | undefined => {
   if (!match) return undefined;
   const result = match[1] + '-' + String(Number(match[2])).padStart(2, '0') + '-' + String(Number(match[3])).padStart(2, '0');
   const check = new Date(result + 'T00:00:00Z');
-  return check.toISOString().slice(0, 10) === result ? result : undefined;
+  return Number.isFinite(check.getTime()) && check.toISOString().slice(0, 10) === result ? result : undefined;
 };
 
 const toNumber = (value: string): number | undefined => {
@@ -110,6 +113,12 @@ const toNumber = (value: string): number | undefined => {
   const number = Number(cleaned);
   return Number.isFinite(number) ? number : undefined;
 };
+
+export function activityStartTime(value: string) {
+  const match = /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}[ T])?(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(value.trim());
+  if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) return undefined;
+  return match[1].padStart(2, '0') + ':' + match[2];
+}
 
 export function parseRecordsCsv(text: string): ParsedRecords {
   const rows = tokenizeCsv(text);
@@ -128,6 +137,7 @@ export function parseRecordsCsv(text: string): ParsedRecords {
       if (!field) return;
       const value = cells[position] ?? '';
       if (field === 'date') row.date = value;
+      else if (field === 'time') row.time = value;
       else if (field === 'km') row.km = toNumber(value);
       else if (field === 'minutes') row.minutes = toNumber(value);
       else if (field === 'averageHr') row.averageHr = toNumber(value);
@@ -144,7 +154,7 @@ export function parseRecordsCsv(text: string): ParsedRecords {
     activities.push({
       id: 'import-' + date + '-' + index,
       date,
-      time: '导入',
+      time: activityStartTime(row.time ?? '') ?? activityStartTime(row.date) ?? '导入',
       title: (row.title || '跑步').slice(0, 60),
       minutes,
       km,
@@ -156,17 +166,90 @@ export function parseRecordsCsv(text: string): ParsedRecords {
   return { activities, errors, skipped };
 }
 
-/** 与已有活动去重：同一天、里程差 ≤0.1 公里视为同一条（保留已有数据）。 */
+function sameActivity(previous: Activity, next: Activity) {
+  const previousTime = activityStartTime(previous.time);
+  const nextTime = activityStartTime(next.time);
+  if (previousTime && nextTime && previousTime !== nextTime) return false;
+  if (previous.sport && next.sport && previous.sport !== next.sport) return false;
+
+  const kmDifference = Math.abs(Math.round(previous.km * 100) - Math.round(next.km * 100));
+  const minuteDifference = Math.abs(Math.round(previous.minutes * 10) - Math.round(next.minutes * 10));
+  const haveDistance = previous.km > 0 && next.km > 0;
+  const haveDuration = previous.minutes > 0 && next.minutes > 0;
+  if (haveDistance && haveDuration) {
+    if (previousTime || nextTime) return kmDifference <= 10 && minuteDifference <= 10;
+    return kmDifference === 0 && minuteDifference === 0 &&
+      (previous.averageHr === undefined || next.averageHr === undefined || Math.abs(previous.averageHr - next.averageHr) <= 3);
+  }
+  if (previousTime && nextTime && haveDistance && kmDifference === 0) return true;
+  return kmDifference === 0 && minuteDifference === 0 &&
+    flattenText(previous.title) === flattenText(next.title) &&
+    flattenText(previous.core) === flattenText(next.core);
+}
+
+function uniqueImportId(id: string, used: Set<string>) {
+  let candidate = id;
+  for (let suffix = 2; used.has(candidate); suffix += 1) candidate = id + '-' + suffix;
+  used.add(candidate);
+  return candidate;
+}
+
+/** 新行同时与现有记录、同一批已接收的记录比较。 */
 export function mergeImportedActivities(state: CoachState, incoming: Activity[]) {
-  const existing = state.activities;
+  const byDate = new Map<string, Activity[]>();
+  for (const item of state.activities) {
+    if (activitySource(item.id) === '演示') continue;
+    const sameDay = byDate.get(item.date) ?? [];
+    sameDay.push(item);
+    byDate.set(item.date, sameDay);
+  }
+  const usedIds = new Set(state.activities.map((item) => item.id));
   const added: Activity[] = [];
   let duplicates = 0;
   for (const activity of incoming) {
-    const clash = existing.some((item) => item.date === activity.date && Math.abs(item.km - activity.km) <= 0.1 && Math.abs(item.minutes - activity.minutes) <= 1);
-    if (clash) { duplicates += 1; continue; }
-    added.push(activity);
+    const sameDay = byDate.get(activity.date) ?? [];
+    if (sameDay.some((item) => sameActivity(item, activity))) { duplicates += 1; continue; }
+    const entry = { ...activity, id: uniqueImportId(activity.id, usedIds) };
+    added.push(entry);
+    sameDay.push(entry);
+    byDate.set(entry.date, sameDay);
   }
-  return { state: { ...state, activities: [...existing, ...added] }, added, duplicates };
+  return { state: added.length ? { ...state, activities: [...state.activities, ...added] } : state, added, duplicates };
+}
+
+export function mergeTrainingFile(state: CoachState, file: { activities: Activity[]; plans: PlannedRow[]; notes: TrainingNote[] }) {
+  const activities = mergeImportedActivities(state, file.activities);
+  const plan = [...state.plan];
+  const notes = [...(state.notes ?? [])];
+  const usedNoteIds = new Set(notes.map((note) => note.id));
+  const addedPlans: PlannedRow[] = [];
+  const noteKey = (note: TrainingNote) => JSON.stringify([note.date, note.kind, flattenText(note.text)]);
+  const noteKeys = new Set(notes.map(noteKey));
+  let duplicatePlans = 0;
+  let duplicateNotes = 0;
+  for (const row of file.plans) {
+    const detail = ('计划 ' + row.km + ' 公里' + (row.detail ? ' · ' + row.detail : '')).slice(0, 300);
+    if (plan.some((entry) => entry.date === row.date && [entry.original, entry.current]
+      .some((workout) => workout?.type === row.type && workout.detail === detail))) {
+      duplicatePlans += 1;
+      continue;
+    }
+    plan.push(makeEntry(row.date, { type: row.type, minutes: 0, detail }));
+    addedPlans.push(row);
+  }
+  for (const note of file.notes) {
+    const key = noteKey(note);
+    if (noteKeys.has(key)) { duplicateNotes += 1; continue; }
+    noteKeys.add(key);
+    notes.push({ ...note, id: uniqueImportId(note.id, usedNoteIds) });
+  }
+  return {
+    state: { ...activities.state, plan, ...(notes.length ? { notes } : {}) },
+    added: activities.added,
+    addedPlans,
+    notesAdded: file.notes.length - duplicateNotes,
+    duplicates: activities.duplicates + duplicatePlans + duplicateNotes,
+  };
 }
 
 export const planTypeFromText = (text: string): WorkoutType | undefined => {

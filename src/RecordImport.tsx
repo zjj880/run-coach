@@ -1,14 +1,14 @@
 import { brandTheme } from './brandTheme';
 import * as DocumentPicker from 'expo-document-picker';
 import { File as NativeFile } from 'expo-file-system';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { readClipboardText } from './externalLinks';
 import { Button, Dialog, errorMessage, Field } from './AiTools';
-import { mergeImportedActivities, parseRecordsCsv, type ParsedRecords } from './importRecords';
+import { mergeTrainingFile, parseRecordsCsv, type ParsedRecords } from './importRecords';
 import { mapTrainingWorkbook, type PlannedRow } from './xlsxImport';
 import { autoClassifyDates } from './autoclassify';
-import { ensureCycleCovers, makeEntry, type Activity, type CoachState, type PlanEntry, type TrainingNote } from './training';
+import { ensureCycleCovers, type Activity, type CoachState, type TrainingNote } from './training';
 
 type ImportResult = {
   state: CoachState;
@@ -21,30 +21,6 @@ type ImportResult = {
   source: string;
 };
 
-function mergeNotes(state: CoachState, notes: TrainingNote[]) {
-  const existing = state.notes ?? [];
-  const added: TrainingNote[] = [];
-  for (const note of notes) {
-    const duplicate = existing.some((item) => item.date === note.date && item.kind === note.kind && item.text === note.text);
-    if (!duplicate) added.push(note);
-  }
-  return { notes: [...existing, ...added], added };
-}
-
-function mergePlans(state: CoachState, plans: PlannedRow[]) {
-  const next: PlanEntry[] = [...state.plan];
-  let added = 0;
-  for (const row of plans) {
-    const detail = ('计划 ' + row.km + ' 公里' + (row.detail ? ' · ' + row.detail : '')).slice(0, 300);
-    const duplicate = next.some((entry) => entry.date === row.date && entry.current &&
-      entry.current.type === row.type && entry.current.detail === detail);
-    if (duplicate) continue;
-    next.push(makeEntry(row.date, { type: row.type, minutes: 0, detail }));
-    added += 1;
-  }
-  return { plan: next, added };
-}
-
 export function RecordImport({ state, onDone, onClose }: {
   state: CoachState;
   onDone: (result: ImportResult) => void;
@@ -55,6 +31,7 @@ export function RecordImport({ state, onDone, onClose }: {
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const merged = useMemo(() => preview ? mergeTrainingFile(state, preview) : null, [state, preview]);
 
   async function readAsset(asset: { name?: string; size?: number; uri: string; file?: File | null }) {
     const name = asset.name || '';
@@ -121,23 +98,17 @@ export function RecordImport({ state, onDone, onClose }: {
   }
 
   function commit() {
-    if (!preview) return;
+    if (!preview || !merged) return;
     setBusy(true);
     try {
-      const merged = mergeImportedActivities(state, preview.activities);
-      const plansMerged = mergePlans(merged.state, preview.plans);
-      const notesMerged = mergeNotes({ ...merged.state, plan: plansMerged.plan }, preview.notes);
-      const dates = [
-        ...merged.added.map((activity) => activity.date),
-        ...preview.plans.map((plan) => plan.date),
-      ];
-      const classified = autoClassifyDates({ ...notesMerged.notes.length ? { ...merged.state, plan: plansMerged.plan, notes: notesMerged.notes } : { ...merged.state, plan: plansMerged.plan } }, dates).state;
+      const dates = [...merged.added.map((activity) => activity.date), ...merged.addedPlans.map((plan) => plan.date)];
+      const classified = autoClassifyDates(merged.state, dates).state;
       onDone({
         state: ensureCycleCovers(classified, dates),
         added: merged.added.length,
         duplicates: merged.duplicates,
-        plansAdded: plansMerged.added,
-        notesAdded: notesMerged.added.length,
+        plansAdded: merged.addedPlans.length,
+        notesAdded: merged.notesAdded,
         skipped: preview.skipped,
         errors: preview.errors,
         source: preview.source,
@@ -146,14 +117,19 @@ export function RecordImport({ state, onDone, onClose }: {
     finally { setBusy(false); }
   }
 
-  const totalKm = preview ? preview.activities.reduce((sum, item) => sum + item.km, 0) : 0;
+  const newActivities = merged?.added ?? [];
+  const dates = newActivities.map((item) => item.date).sort();
+  const totalKm = newActivities.reduce((sum, item) => sum + item.km, 0);
+  const plansAdded = merged?.addedPlans.length ?? 0;
+  const notesAdded = merged?.notesAdded ?? 0;
+  const hasNew = newActivities.length > 0 || plansAdded > 0 || notesAdded > 0;
 
   return <Dialog title="导入训练记录" onClose={onClose} footer={preview ? <>
-    <Button label={'导入 ' + preview.activities.length + ' 条' + (preview.plans.length ? ' + ' + preview.plans.length + ' 条计划' : '')} onPress={commit} disabled={busy || (!preview.activities.length && !preview.plans.length)} />
+    <Button label={hasNew ? '确认导入' : '没有可新增内容'} onPress={commit} disabled={busy || !hasNew} />
     <Button secondary label="重新选择" onPress={() => { setPreview(null); setNotice(''); }} />
   </> : <Button label={busy ? '读取中…' : '选择 XLSX / CSV 文件'} onPress={() => void choose()} disabled={busy} />}>
     {!preview ? <>
-      <Text style={styles.body}>支持 <b>Excel（.xlsx）</b> 和 CSV。XLSX 会读取「训练计划」这类工作表，识别「日期 / 计划公里 / 跑步主课 / 实际跑步 / 历史分段」列，同时导入<b>历史活动</b>和<b>课表计划</b>。导入后自动按心率/配速归类，并与已有活动按「同一天 + 里程 + 时长」去重。</Text>
+      <Text style={styles.body}>支持 Excel（.xlsx）和 CSV。Excel 可同时导入历史活动、课表计划和训练笔记。预览会与已有记录及文件内其他行比对，跳过重复内容。文件有开始时间时，也会用于区分同一天的多次训练。</Text>
       <Button secondary label={busy ? '读取中…' : '选择 XLSX / CSV 文件'} onPress={() => void choose()} disabled={busy} />
       {fileName !== '' && <Text style={styles.small}>已选择：{fileName}</Text>}
       <Text style={styles.small}>或粘贴 CSV 内容：</Text>
@@ -164,15 +140,17 @@ export function RecordImport({ state, onDone, onClose }: {
       <View style={styles.buttons}><Button secondary label="解析预览" onPress={analyze} disabled={!text.trim()} /></View>
     </> : <>
       <Text style={styles.label}>解析结果 · {preview.source}</Text>
-      <Text style={styles.body}>{preview.activities.length} 条活动 · {preview.plans.length} 条计划 · {preview.notes.length} 条笔记
+      <Text style={styles.body}>将新增 {newActivities.length} 条活动 · {plansAdded} 条计划 · {notesAdded} 条笔记
+        {merged?.duplicates ? ' · 跳过 ' + merged.duplicates + ' 条重复' : ''}
         {preview.skipped ? ' · ' + preview.skipped + ' 条缺时长' : ''}{preview.errors.length ? ' · ' + preview.errors.length + ' 条问题' : ''}</Text>
-      <Text style={styles.small}>日期范围：{preview.activities.length ? preview.activities[0].date + ' ~ ' + preview.activities[preview.activities.length - 1].date : '—'}
-        {'  '}总里程：{Math.round(totalKm * 10) / 10} 公里</Text>
-      {preview.activities.slice(0, 4).map((activity) => <View key={activity.id} style={styles.row}>
-        <Text style={styles.label}>{activity.date} · {activity.title}</Text>
+      <Text style={styles.small}>新增活动：{dates.length ? dates[0] + ' ~ ' + dates.at(-1) : '—'}
+        {'  '}新增里程：{Math.round(totalKm * 10) / 10} 公里</Text>
+      {newActivities.slice(0, 4).map((activity) => <View key={activity.id} style={styles.row}>
+        <Text style={styles.label}>{activity.date}{activity.time === '导入' ? '' : ' ' + activity.time} · {activity.title}</Text>
         <Text style={styles.small}>{activity.km} 公里{activity.minutes ? ' · ' + activity.minutes + ' 分钟' : ''}{activity.averageHr ? ' · 均心率 ' + activity.averageHr : ''}</Text>
       </View>)}
-      {preview.plans.length > 0 && <Text style={styles.small}>计划示例：{preview.plans.slice(0, 2).map((plan) => plan.date + ' ' + plan.type + ' ' + plan.km + ' 公里').join('；')}</Text>}
+      {merged && plansAdded > 0 && <Text style={styles.small}>新增计划示例：{merged.addedPlans.slice(0, 2).map((plan) =>
+        plan.date + ' ' + plan.type + ' ' + plan.km + ' 公里').join(' · ')}</Text>}
       {preview.errors.slice(0, 3).map((error) => <Text key={error} style={styles.small}>{error}</Text>)}
       <Text style={styles.small}>导入后活动出现在「记录」页，计划写入对应日期课表并自动扩展训练周期。</Text>
     </>}

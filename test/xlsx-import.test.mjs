@@ -10,7 +10,7 @@ function buildXlsx() {
   const planRows = [
     '<row r="1"><c r="A1" t="s"><v>0</v></c></row>',
     '<row r="3"><c r="A3" t="s"><v>0</v></c><c r="B3" t="s"><v>1</v></c><c r="C3" t="s"><v>2</v></c><c r="D3" t="s"><v>3</v></c><c r="E3" t="s"><v>4</v></c><c r="F3" t="s"><v>5</v></c></row>',
-    '<row r="4"><c r="A4"><v>46266</v></c><c r="B4"><v>10</v></c><c r="C4" t="s"><v>10</v></c><c r="D4" t="s"><v>11</v></c><c r="E4"><v>10.5</v></c><c r="F4" t="s"><v>12</v></c><c r="G4" t="inlineStr"><is><t>力量 A 核心 2 组</t></is></c></row>',
+    '<row r="4"><c r="A4"><v>46266.75</v></c><c r="B4"><v>10</v></c><c r="C4" t="s"><v>10</v></c><c r="D4" t="s"><v>11</v></c><c r="E4"><v>10.5</v></c><c r="F4" t="s"><v>12</v></c><c r="G4" t="inlineStr"><is><t>力量 A 核心 2 组</t></is></c></row>',
     '<row r="5"><c r="A5" t="inlineStr"><is><t>2026-09-02</t></is></c><c r="B5"><v>14</v></c><c r="C5" t="s"><v>10</v></c><c r="D5" t="inlineStr"><is><t>同日1条活动记录</t></is></c><c r="E5"><v>12.07</v></c><c r="F5" t="inlineStr"><is><t>22:36 跑步6km，29:21，4:53/km, HR148</t></is></c><c r="G5" t="inlineStr"><is><t>仅轻柔活动度，不加力量</t></is></c></row>',
     '<row r="6"><c r="A6" t="s"><v>6</v></c><c r="E6"><v>0</v></c></row>',
   ].join('')
@@ -40,7 +40,7 @@ test('XLSX reader lists sheets and reads shared/inline/numeric cells', () => {
   assert.equal(sheets.length, 2)
   assert.equal(sheets[0].name, '训练计划')
   assert.equal(sheets[1].name, '力量与跑技动作')
-  assert.equal(sheets[0].rows[2][0], '46266')
+  assert.equal(sheets[0].rows[2][0], '46266.75')
 })
 
 test('training workbook mapping builds activities, plans and notes from the template layout', () => {
@@ -48,6 +48,7 @@ test('training workbook mapping builds activities, plans and notes from the temp
   assert.equal(mapped.sheetName, '训练计划')
   assert.equal(mapped.activities.length, 2)
   assert.equal(mapped.activities[0].date, '2026-09-01')
+  assert.equal(mapped.activities[0].time, '18:00')
   assert.equal(mapped.activities[0].km, 10.5)
   assert.equal(mapped.activities[0].minutes, 60)
   assert.equal(mapped.activities[1].date, '2026-09-02')

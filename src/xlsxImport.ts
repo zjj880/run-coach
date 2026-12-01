@@ -1,7 +1,7 @@
 import { unzipSync } from 'fflate';
 import { noteKindFromText } from './training.ts';
 import type { Activity, TrainingNote, WorkoutType } from './training';
-import { averageHeartRate, cleanTitle, flattenText, minutesFromText, planTypeFromText } from './importRecords.ts';
+import { activityStartTime, averageHeartRate, cleanTitle, flattenText, minutesFromText, planTypeFromText } from './importRecords.ts';
 
 /** 最小 OOXML 读取：只用 fflate 解压 + 文本解析，不引入 SheetJS 之类的大依赖。
  *  同时兼容带命名空间前缀的写法（Excel / WPS / 三方库都可能输出 <x:sheet> 这种标签）。 */
@@ -124,7 +124,7 @@ const normalizeHeader = (text: string) => text.replace(/\s+/g, '').replace(/\//g
 
 const serialToDate = (value: number): string | undefined => {
   if (!Number.isFinite(value) || value < 20000 || value > 80000) return undefined;
-  const date = new Date(Date.UTC(1899, 11, 30) + Math.round(value) * 86_400_000);
+  const date = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86_400_000);
   return date.toISOString().slice(0, 10);
 };
 
@@ -134,11 +134,21 @@ const dateValue = (raw: string): string | undefined => {
   const iso = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(text);
   if (iso) {
     const candidate = iso[1] + '-' + String(Number(iso[2])).padStart(2, '0') + '-' + String(Number(iso[3])).padStart(2, '0');
-    return new Date(candidate + 'T00:00:00Z').toISOString().slice(0, 10) === candidate ? candidate : undefined;
+    const check = new Date(candidate + 'T00:00:00Z');
+    return Number.isFinite(check.getTime()) && check.toISOString().slice(0, 10) === candidate ? candidate : undefined;
   }
   const serial = Number(text);
   return Number.isFinite(serial) ? serialToDate(serial) : undefined;
 };
+
+function workbookStartTime(startCell: string, dateCell: string) {
+  const textTime = activityStartTime(startCell) ?? activityStartTime(dateCell);
+  if (textTime) return textTime;
+  const fraction = startCell ? Number(startCell) : Number(dateCell) % 1;
+  if (!Number.isFinite(fraction) || fraction < 0 || fraction >= 1 || (!startCell && fraction === 0)) return undefined;
+  const minutes = Math.min(1439, Math.floor(fraction * 1440 + 1e-7));
+  return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+}
 
 /** 把 Excel 时间序列号（0–1 表示一天内的时刻）格式化成 35:30 / 3:33。 */
 const formatTimeSerial = (raw: string): string => {
@@ -180,6 +190,7 @@ export function mapTrainingWorkbook(bytes: Uint8Array): MappedWorkbook {
       const header = {
         index,
         date,
+        startTime: cells.findIndex((cell) => ['时间', '开始时间', '活动开始时间', '起跑时间', 'starttime', 'start_time'].includes(cell)),
         planned: cells.findIndex((cell) => cell.includes('计划') && cell.includes('公里')),
         main: cells.findIndex((cell) => cell.includes('主课')),
         actual: cells.findIndex((cell) => cell.includes('实际')),
@@ -210,7 +221,8 @@ export function mapTrainingWorkbook(bytes: Uint8Array): MappedWorkbook {
 
   for (let index = header.index + 1; index < chosen.sheet.rows.length; index += 1) {
     const row = chosen.sheet.rows[index];
-    const date = dateValue(pick(row, header.date));
+    const rawDate = pick(row, header.date);
+    const date = dateValue(rawDate);
     if (!date) continue;
     const main = pick(row, header.main);
     const support = pick(row, header.support);
@@ -240,7 +252,7 @@ export function mapTrainingWorkbook(bytes: Uint8Array): MappedWorkbook {
     activities.push({
       id: 'xlsx-' + date + '-' + index,
       date,
-      time: '导入',
+      time: workbookStartTime(pick(row, header.startTime), rawDate) ?? '导入',
       title: cleanTitle(main).slice(0, 60),
       minutes: minutes ?? 0,
       km: Math.round(actualKm * 100) / 100,
