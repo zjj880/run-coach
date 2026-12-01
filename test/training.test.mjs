@@ -1,10 +1,31 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changePlan, classifyActivity, defaultCheckIn, demoHealth, emptyHealth, getAdvice, importDemo, initialState } from '../src/training.ts';
+import { activitySource, changePlan, classifyActivity, defaultCheckIn, demoHealth, emptyHealth, getAdvice, importDemo, initialState, visibleActivities } from '../src/training.ts';
+import { weekSummary } from '../src/weekly.ts';
 
 const today = '2026-11-24';
 const makeState = () => initialState(today);
 const sync = () => importDemo(makeState(), today);
+
+test('old demo records stay out of personal training lists and totals', () => {
+  const recorded = { date: today, title: '轻松跑', time: '07:10', minutes: 40, km: 7, role: '主课' };
+  const activities = [
+    { ...recorded, id: 'garmin-cn-demo-16' },
+    { ...recorded, id: 'demo-history-1' },
+    { ...recorded, id: 'garmin-cn-803' },
+    { ...recorded, id: 'manual-23' },
+    { ...recorded, id: 'xlsx-2026-11-24-1' },
+  ];
+  const personal = { ...makeState(), demoMode: true, activities };
+  assert.deepEqual(visibleActivities(personal).map((item) => item.id), ['garmin-cn-803', 'manual-23', 'xlsx-2026-11-24-1']);
+  assert.deepEqual(visibleActivities(personal).map((item) => activitySource(item.id)), ['佳明', '手动补记', '文件导入']);
+  assert.equal(weekSummary(personal, today).actualMinutes, 120);
+  assert.equal(weekSummary(personal, today).km, 21);
+  assert.deepEqual(visibleActivities({ ...personal, demoSession: true }).filter((item) => activitySource(item.id) === '演示')
+    .map((item) => item.id), ['garmin-cn-demo-16', 'demo-history-1']);
+  assert.ok(!visibleActivities({ ...personal, demoSession: true }).some((item) => item.id === 'garmin-cn-803'));
+  assert.deepEqual(visibleActivities(makeState()), []);
+});
 
 test('changing a workout retains its original type and adjustment reason', () => {
   const state = makeState();
@@ -57,6 +78,8 @@ test('symptoms override activity and missing-health states', () => {
 
 test('missing data allows a suggestion based on the active workout and feedback', () => {
   const state = makeState();
+  state.activities = [{ id: 'garmin-cn-803', date: '2026-11-22', time: '07:30', title: '间歇跑',
+    minutes: 48, km: 8.1, role: '主课' }];
   state.checkIns[today] = { ...defaultCheckIn, sensation: '偏累', minutes: 20 };
   const advice = getAdvice(state, today, emptyHealth);
   assert.deepEqual(advice.replacement, { type: '轻松跑', minutes: 20 });

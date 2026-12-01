@@ -19,7 +19,7 @@ import { buildDemoState } from './src/demoData';
 import { appVersionLabel } from './src/version';
 import { waterGoalMl, type IntakeEntry, type Profile, type WaterEntry } from './src/nutrition';
 import type { CoachDay } from './src/coach';
-import { canReviewTraining, trainingReviewInput, type SavedReview } from './src/evaluation';
+import { canReviewTraining, trainingComparison, trainingReviewInput, type SavedReview } from './src/evaluation';
 import { GarminSetup, pullGarmin, pullGarminDetails } from './src/GarminSetup';
 import { HistorySync } from './src/HistorySync';
 import type { GarminHistory, GarminSync } from './src/garmin';
@@ -31,7 +31,7 @@ import { NoteEditor } from './src/NoteEditor';
 import { emptySchedule, rangeLabel, scheduleForDay, type ScheduleBook } from './src/schedule';
 import {
   addDays, applyGarminSync, changePlan, classifyActivity, cycleContains, dateIsValid, dateLabel, defaultCheckIn, demoHealth,
-  commonSymptoms, emptyHealth, getAdvice, ensureCycleCovers, importDemo, importPlan, initialState, isDefaultDemoPlan, localDate, makeEntry, mergeActivities, moreSymptoms, periodForDate, roles, sensations, weekStart,
+  activitySource, commonSymptoms, emptyHealth, getAdvice, ensureCycleCovers, importDemo, importPlan, initialState, isDefaultDemoPlan, localDate, makeEntry, mergeActivities, moreSymptoms, periodForDate, roles, sensations, weekStart,
   visibleActivities, workoutLabel, workoutTypes, type Activity, type ActivityFeedback, type ChangeAction, type ChangeReason, type CheckIn, type CoachState, type ImportRow,
   type PlanEntry, type Role, type Sensation, type Symptom, type TrainingNote, type TrainingPeriod, type WorkoutType,
 } from './src/training';
@@ -111,6 +111,17 @@ function Card({ children }: { children: ReactNode }) {
   return <View style={styles.card}>{children}</View>;
 }
 
+function restorePersonalState(loaded: CoachState) {
+  const state = { ...loaded, onboarded: loaded.onboarded ?? true, demoMode: false, demoSession: false, demoMetrics: false };
+  const affectedDates = state.activities.filter((item) => activitySource(item.id) === '演示').map((item) => item.date);
+  return autoClassifyDates(state, [...pendingDates(state), ...affectedDates]).state;
+}
+
+function activeReview(state: CoachState, date: string) {
+  const review = state.reviews?.[date];
+  return !state.demoSession && (review?.signature === 'demo' || review?.signature === 'demo2') ? undefined : review;
+}
+
 function CoachApp() {
   const date = localDate();
   const { width } = useWindowDimensions();
@@ -151,8 +162,7 @@ function CoachApp() {
       }
       if (mounted && saved) {
         const loaded = JSON.parse(saved) as CoachState;
-        const normalized = { ...loaded, onboarded: loaded.onboarded ?? true };
-        setState(autoClassifyDates(normalized, pendingDates(normalized)).state);
+        setState(restorePersonalState(loaded));
       }
     }).catch(() => { if (mounted) setStorageError(true); }).finally(() => {
       if (mounted) setReady(true);
@@ -202,7 +212,7 @@ function CoachApp() {
   const garminTime = garmin ? new Date(garmin.syncedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
 
   const refreshGarmin = useCallback(async (manual: boolean) => {
-    if (!ready || !garmin || sheet?.type === 'garmin' || syncLock.current) return;
+    if (!ready || !garmin || state.demoSession || sheet?.type === 'garmin' || syncLock.current) return;
     const target = localDate();
     const now = Date.now();
     if (!manual && (now - lastAutoAttempt.current < 30_000 ||
@@ -214,7 +224,7 @@ function CoachApp() {
     try {
       const data = await pullGarmin(target);
       setState((current) => {
-        if (current.garmin !== garmin) return current;
+        if (current.demoSession || current.garmin !== garmin) return current;
         const synced = applyGarminSync(current, data);
         return autoClassifyDates(synced, data.activities.map((item) => item.date)).state;
       });
@@ -225,7 +235,7 @@ function CoachApp() {
       syncLock.current = false;
       setSyncing(false);
     }
-  }, [ready, garmin, sheet?.type]);
+  }, [ready, garmin, sheet?.type, state.demoSession]);
 
   useEffect(() => {
     if (AppState.currentState !== 'background') void refreshGarmin(false);
@@ -236,6 +246,10 @@ function CoachApp() {
   }, [refreshGarmin]);
 
   function startGarminSync() {
+    if (state.demoSession) {
+      setNotice('当前是演示模式。请先到「我的」退出演示，再同步佳明。');
+      return;
+    }
     if (garmin) void refreshGarmin(true);
     else open({ type: 'garmin' });
   }
@@ -266,8 +280,7 @@ function CoachApp() {
       const saved = await AsyncStorage.getItem(key);
       if (saved) {
         const loaded = JSON.parse(saved) as CoachState;
-        const normalized = { ...loaded, onboarded: loaded.onboarded ?? true, demoSession: false };
-        setState(autoClassifyDates(normalized, pendingDates(normalized)).state);
+        setState(restorePersonalState(loaded));
         setSheet(null);
         setNotice('已退出演示，回到你自己的数据。');
         return;
@@ -358,6 +371,10 @@ function CoachApp() {
   }
 
   function open(next: Sheet) {
+    if (state.demoSession && (next.type === 'garmin' || next.type === 'history' || next.type === 'sync')) {
+      setNotice('请先到「我的」退出演示，再同步真实数据。');
+      return;
+    }
     setNotice('');
     setSheet(next);
   }
@@ -385,7 +402,7 @@ function CoachApp() {
   }
 
   async function syncReviewDetails(day: string) {
-    const ids = activitiesInUse.filter((item) => item.date === day && item.id.startsWith('garmin-cn-')).map((item) => item.id);
+    const ids = activitiesInUse.filter((item) => item.date === day && activitySource(item.id) === '佳明').map((item) => item.id);
     const data = await pullGarminDetails(ids, state.weatherEnabled !== false);
     const details = new Map(data.map((record) => [record.id, record]));
     setState((current) => autoClassifyDay({ ...current, activities: current.activities.map((item) => {
@@ -446,7 +463,7 @@ function CoachApp() {
         <View style={styles.pageHeading}>
           <View style={styles.todayHeading}><View><Text style={styles.date}>{dateLabel(date)}</Text><Text accessibilityRole="header" style={styles.heading}>今天</Text></View>{!wide && <SiyuanFountain compact />}</View>
           <View style={styles.pill}><Icon name={garmin ? 'watch-variant' : state.demoMetrics ? 'flask-outline' : 'sync'} size={15} />
-            <Text style={styles.pillText}>{garmin ? '佳明中国区' : state.demoMetrics ? '演示数据' : '待同步'}</Text></View>
+            <Text style={styles.pillText}>{state.demoSession ? '演示数据' : garmin ? '佳明中国区' : '待同步'}</Text></View>
         </View>
         <View style={[styles.pageGrid, wide && styles.pageGridWide]}>
           {/* 第一栏：身体状态 + 今日建议 */}
@@ -538,6 +555,7 @@ function CoachApp() {
       <Pressable accessibilityRole="button" accessibilityLabel={'归类 ' + item.title} onPress={() => open({ type: 'classify', activity: item })}>
         <View style={styles.rowBetween}><Text style={styles.activityName}>{item.title}</Text><Icon name="chevron-right" size={17} /></View>
         <Text style={styles.small}>{item.time} · {item.minutes} 分钟 · {item.km.toFixed(1)} 公里</Text>
+        <Text style={styles.small}>{activitySource(item.id)}</Text>
         {item.averageHr !== undefined && <Text style={styles.small}>平均心率 {item.averageHr} 次/分</Text>}
         <Text style={styles.role}>{item.role}{item.roleSource === 'auto' ? ' · 自动' : ''}{parent ? ' · ' + parent.title : ''}</Text>
         {item.core && <Text style={styles.small}>核心段 {item.core}</Text>}
@@ -576,9 +594,11 @@ function CoachApp() {
             const plan = state.plan.filter((entry) => entry.date === day);
             const activities = activitiesInUse.filter((item) => item.date === day);
             const input = trainingReviewInput(day, plan, activities);
-            const review = state.reviews?.[day];
+            const review = activeReview(state, day);
             const eligible = canReviewTraining(input);
             const stale = review && review.signature !== JSON.stringify(input);
+            const { planned, compared, deltaMinutes } = trainingComparison(input);
+            const minutes = (value: number) => Math.round(value * 10) / 10 + ' 分钟';
             return (
               <View key={day} style={[styles.day, day === date && styles.currentDay]}>
                 <View style={styles.rowBetween}>
@@ -627,8 +647,13 @@ function CoachApp() {
                       onPress={() => open({ type: 'log', date: day })}><Text style={styles.link}>＋ 补记活动</Text></Pressable>}
                   </View>
                   <View style={styles.cell}>
-                    {review && <Text numberOfLines={3} style={styles.small}>{review.review.summary}</Text>}
-                    {stale && <Text style={styles.small}>待重新评估</Text>}
+                    {eligible && <Text style={styles.small}>
+                      {planned === null ? '计划时长未设' : '计划 ' + minutes(planned)} · {compared && input.plan.length === 1 ? '主课及热身冷身 ' + minutes(compared.minutes) : '实际总量 ' + minutes(input.total.minutes)}
+                    </Text>}
+                    {deltaMinutes !== null && <Text style={styles.small}>{deltaMinutes === 0 ? '与计划一致' :
+                      (deltaMinutes > 0 ? '比计划多 ' : '比计划少 ') + minutes(Math.abs(deltaMinutes))}</Text>}
+                    {eligible && review && !stale && <Text numberOfLines={3} style={styles.small}>{review.review.summary}</Text>}
+                    {eligible && (stale || !review) && <Text style={styles.small}>{stale ? '待重新评估' : '待评估'}</Text>}
                     {activities.length ? <Pressable accessibilityRole="button"
                       accessibilityLabel={(review ? '查看训练评估 ' : eligible ? '评估训练 ' : '查看训练数据 ') + dateLabel(day)}
                       onPress={() => open({ type: 'review', date: day })}>
@@ -710,7 +735,7 @@ function CoachApp() {
                 state.weatherEnabled === false ? '已开启环境温湿度估计。' : '已关闭环境温湿度估计。')} />
           </View>
         </Card>
-        {!garmin && <Card>
+        {state.demoSession && <Card>
           <View style={styles.tip}><Icon name="watch-variant" size={23} /><View style={styles.tipText}>
             <Text style={styles.cardTitle}>佳明同步演示</Text><Text style={styles.body}>这里用模拟跑步记录体验同步、去重和归类。</Text>
           </View></View>
@@ -804,8 +829,8 @@ function CoachApp() {
       {sheet?.type === 'review' && <TrainingReviewDialog input={trainingReviewInput(sheet.date, state.plan, reviewActivities)}
         activities={reviewActivities} onFeedback={(activity) => open({ type: 'activityFeedback', activity, returnToReview: sheet.date })}
         onClassify={(activity) => open({ type: 'classify', activity, returnToReview: sheet.date })}
-        saved={state.reviews?.[sheet.date]} onSave={(review) => saveReview(sheet.date, review)} onClose={closeSheet}
-        onLoadDetails={reviewActivities.some((item) => item.id.startsWith('garmin-cn-')) ? () => syncReviewDetails(sheet.date) : undefined} />}
+        saved={activeReview(state, sheet.date)} onSave={(review) => saveReview(sheet.date, review)} onClose={closeSheet}
+        onLoadDetails={!state.demoSession && reviewActivities.some((item) => activitySource(item.id) === '佳明') ? () => syncReviewDetails(sheet.date) : undefined} />}
       {sheet?.type === 'activityFeedback' && <ActivityFeedbackDialog activity={sheet.activity}
         onClose={() => finishFeedback(sheet)} onSave={(feedback) => finishFeedback(sheet, feedback, true)} />}
       {sheet?.type === 'schedule' && <ScheduleEditor initialDay={sheet.date} book={book} onUpdate={saveSchedule} onClose={closeSheet} />}

@@ -143,8 +143,19 @@ export const defaultCheckIn: CheckIn = { sensation: '一般', symptoms: ['无不
 export const demoHealth: Health = { sleepMinutes: 370, hrv: 42, restingHr: 57, reference: { sleepLow: 390, hrvLow: 46, restingHrHigh: 55 } };
 export const emptyHealth: Health = { sleepMinutes: null, hrv: null, restingHr: null };
 
+export function activitySource(id: string) {
+  if (id.startsWith('demo-') || id.startsWith('garmin-cn-demo-')) return '演示';
+  if (/^garmin-cn-\d+$/.test(id)) return '佳明';
+  if (id.startsWith('manual-')) return '手动补记';
+  if (id.startsWith('xlsx-') || id.startsWith('import-')) return '文件导入';
+  return '本地记录';
+}
+
 export function visibleActivities(state: CoachState) {
-  return state.activities.filter((item) => state.garmin ? !item.id.startsWith('demo-') : !item.id.startsWith('garmin-cn-'));
+  return state.activities.filter((item) => {
+    const source = activitySource(item.id);
+    return state.demoSession ? source !== '佳明' : source !== '演示';
+  });
 }
 
 export function applyGarminSync(state: CoachState, sync: GarminSync): CoachState {
@@ -224,11 +235,8 @@ export function initialState(today: string): CoachState {
   plan.push(makeEntry(today, { type: '节奏跑', minutes: 45, detail: '10 分钟热身 · 25 分钟节奏 · 10 分钟冷身' }, `demo-plan-${today}`));
   return {
     cycleStart, weeks: 8, plan,
-    activities: [
-      { id: 'demo-history-1', date: addDays(today, -2), time: '07:20', title: '操场间歇', minutes: 48, km: 8.1, averageHr: 164, core: '5 × 800 米', role: '主课' },
-      { id: 'demo-history-2', date: addDays(today, -4), time: '18:40', title: '轻松跑', minutes: 35, km: 5.9, averageHr: 139, role: '主课' },
-    ],
-    checkIns: {}, skipped: [], demoMetrics: true,
+    activities: [],
+    checkIns: {}, skipped: [], demoMetrics: false,
   };
 }
 
@@ -330,6 +338,7 @@ export function importDemo(state: CoachState, date: string): CoachState {
   }));
   return {
     ...state,
+    demoSession: true,
     activities: [...state.activities, ...incoming.filter((activity) => !existing.has(activity.id))],
     skipped: state.skipped.filter((day) => day !== date),
     lastSync: new Date().toISOString(),

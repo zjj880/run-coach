@@ -45,7 +45,7 @@ test('sync maps daily readings and new activities without overwriting confirmed 
   assert.deepEqual(data.unavailable, []);
   assert.deepEqual(data.activities[1], { id: 'garmin-cn-810', date, time: '07:15', title: '操场间歇', minutes: 30, km: 5, averageHr: 149, role: '待归类' });
 
-  let state = applyGarminSync({ ...importDemo(initialState(date), date), skipped: [date] }, data);
+  let state = applyGarminSync({ ...importDemo(initialState(date), date), demoSession: false, skipped: [date] }, data);
   assert.deepEqual(state.skipped, []);
   assert.equal(visibleActivities(state).length, 2);
   state = classifyActivity(state, 'garmin-cn-810', '主课');

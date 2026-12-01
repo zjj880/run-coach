@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File as NativeFile } from 'expo-file-system';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { dateIsValid, isDefaultDemoPlan, workoutTypes, type ImportRow, type PlanEntry } from './training';
+import { activitySource, dateIsValid, isDefaultDemoPlan, workoutTypes, type ImportRow, type PlanEntry } from './training';
 import { canReviewTraining, trainingComparison, type ReviewChatMessage, type SavedReview, type TrainingReview, type TrainingReviewInput } from './evaluation';
 import { FitReview } from './FitReview';
 import { paceSecPerKm } from './autoclassify';
@@ -349,7 +349,7 @@ export function TrainingReviewDialog({ input, activities, saved, onSave, onClose
         {feedbackLine ? <Text style={styles.body}>{feedbackLine}</Text> : null}
         {fit ? <FitReview fit={fit} heartRateSuspect={feedback?.heartRateTrust === '存疑'} /> : <Text style={styles.small}>
           {detail?.fitIssue ? 'FIT 读取失败 · ' + detail.fitIssue
-            : activity.id.startsWith('garmin-cn-') ? 'FIT 明细未同步，可用下方按钮读取圈速和心率采样。'
+            : onLoadDetails && activitySource(activity.id) === '佳明' ? 'FIT 明细未同步，可用下方按钮读取圈速和心率采样。'
               : '这条记录没有 FIT 明细，仅显示已记录的运动数据。'}
         </Text>}
         {showData && activity.roleReason && <Text style={styles.small}>{activity.roleReason}</Text>}
