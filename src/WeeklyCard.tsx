@@ -29,15 +29,16 @@ export function WeeklyCard({ state, date }: { state: CoachState; date: string })
       <View style={styles.track}><View style={[styles.fill, { width: Math.round(progress * 100) + '%' }, done && styles.fillDone]} /></View>
       <Text style={styles.line}>里程 {summary.km} 公里</Text>
       <View style={styles.chart}>
-        {trend.map((point, index) => {
+        {trend.map((point) => {
           const current = point.weekStart === currentStart;
           const height = maxKm > 0 ? Math.max(2, Math.round((point.km / maxKm) * chartHeight)) : 2;
-          const label = index === 0 || index === trend.length - 1;
+          const weekLabel = point.weekStart.slice(5).replace('-', '/');
           return (
             <View key={point.weekStart} style={styles.barColumn}>
-              <View accessibilityLabel={point.weekStart.slice(5).replace('-', '/') + ' 当周 ' + point.km + ' 公里'}
+              <Text style={[styles.barValue, current && styles.chartCurrent]}>{point.km}</Text>
+              <View accessibilityLabel={weekLabel + ' 当周 ' + point.km + ' 公里'}
                 style={[styles.bar, { height }, current ? styles.barCurrent : styles.barPast]} />
-              <Text style={styles.barLabel}>{label ? point.weekStart.slice(5).replace('-', '/') : ' '}</Text>
+              <Text style={[styles.barLabel, current && styles.chartCurrent]}>{weekLabel}</Text>
             </View>
           );
         })}
@@ -56,10 +57,12 @@ const styles = StyleSheet.create({
   track: { height: 8, borderRadius: 4, backgroundColor: brandTheme.soft, overflow: 'hidden', marginTop: 2 },
   fill: { height: 8, backgroundColor: brandTheme.accent },
   fillDone: { backgroundColor: '#3E8E7E' },
-  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: chartHeight + 18, marginTop: 6 },
+  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: chartHeight + 36, marginTop: 6 },
   barColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
   bar: { width: '100%', maxWidth: 26, borderRadius: 4 },
   barCurrent: { backgroundColor: brandTheme.accent },
   barPast: { backgroundColor: brandTheme.border },
   barLabel: { fontSize: 10, color: brandTheme.hint, lineHeight: 14 },
+  barValue: { fontSize: 11, lineHeight: 14, color: brandTheme.ink, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  chartCurrent: { color: brandTheme.accent, fontWeight: '800' },
 });
