@@ -42,7 +42,8 @@
     "windows:build": "node scripts/package-windows.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test",
-    "version:check": "node scripts/version-check.mjs"
+    "version:check": "node scripts/version-check.mjs",
+    "check:submission": "node scripts/check-submission.mjs"
   },
   "private": true
 }
