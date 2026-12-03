@@ -28,6 +28,8 @@ export type ActivityDetail = {
   segmentTotals?: { type: string; count?: number; seconds?: number; meters?: number; averageHr?: number }[];
   weather?: ActivityWeather;
   fitIssue?: string;
+  /** 手动记录的跑者简写（如 10km easy @5′30″） */
+  notation?: string;
 };
 
 export function validateGarminKey(input: string) {

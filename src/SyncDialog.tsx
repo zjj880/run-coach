@@ -5,6 +5,7 @@ import { encodeBundle, decodeBundle, normalizeSyncAddress } from './dataBundle';
 import { pickBundleText, shareBundleText } from './fileTransfer';
 import { joinDesktop, SyncRequestError } from './syncClient';
 import { countdownText, classifySyncError, remainingSeconds, retryDelay } from './syncFlow';
+import { QrCode } from './QrCode';
 import { mergeStates, type SyncSummary } from './sync';
 import { writeClipboardText } from './externalLinks';
 import { brandTheme } from './brandTheme';
@@ -32,6 +33,7 @@ export function SyncDialog({ role, state, onMerged, onClose }: {
   const [code, setCode] = useState('');
   const [remaining, setRemaining] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const pairLink = host && host.urls.length > 0 ? host.urls[0] + '/sync/pair?code=' + encodeURIComponent(host.code) : '';
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const countdown = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -167,6 +169,14 @@ export function SyncDialog({ role, state, onMerged, onClose }: {
             <Text style={stats[remaining < 30 ? 'countdownWarn' : 'countdown']}>{countdownText(remaining)}</Text>
           </View>
         </View>
+        <Text style={styles.label}>手机扫码（推荐）</Text>
+        <View style={styles.qrRow}>
+          <QrCode text={pairLink} size={150} />
+          <View style={styles.qrText}>
+            <Text style={styles.muted}>用手机相机扫这个码，会打开配对页；点「复制配对码」，再回 App 粘贴即可，不用手输地址。</Text>
+            <Text style={[styles.muted, styles.qrLink]} numberOfLines={3}>{pairLink}</Text>
+          </View>
+        </View>
         <Text style={styles.label}>手机里填的地址</Text>
         {host.urls.length === 0 && <Text style={styles.muted}>没有找到局域网地址，请确认电脑已连上 Wi-Fi。</Text>}
         {host.urls.map((url) => <Pressable key={url} accessibilityRole="button" onPress={() => void copyAddress(url.replace('http://', ''))} style={styles.urlRow}>
@@ -213,6 +223,9 @@ const styles = StyleSheet.create({
   codeRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
   countdownBox: { alignItems: 'flex-end', gap: 2, paddingBottom: 4 },
   countdownLabel: { fontSize: 11, color: brandTheme.hint, letterSpacing: 1 },
+  qrRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' },
+  qrText: { flex: 1, minWidth: 150, gap: 4 },
+  qrLink: { fontSize: 11 },
   urlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: brandTheme.border, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8 },
   url: { fontSize: 14, color: brandTheme.ink, fontWeight: '700' },
   copy: { fontSize: 13, color: brandTheme.accent, fontWeight: '700' },

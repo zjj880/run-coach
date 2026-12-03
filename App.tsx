@@ -15,9 +15,11 @@ import { WeeklyCard } from './src/WeeklyCard';
 import { SyncDialog } from './src/SyncDialog';
 import { WelcomeScreen } from './src/WelcomeScreen';
 import { GuidedTour, type TourStep } from './src/GuidedTour';
+import { QrCode } from './src/QrCode';
 import { buildDemoState } from './src/demoData';
 import { appVersionLabel } from './src/version';
 import { waterGoalMl, type FoodItem, type IntakeEntry, type Profile, type WaterEntry } from './src/nutrition';
+import { formatNotation, parseNotationBlock, workoutTypeOf } from './src/notation';
 import type { CoachDay } from './src/coach';
 import { canReviewTraining, trainingComparison, trainingReviewInput, type SavedReview } from './src/evaluation';
 import { GarminSetup, pullGarmin, pullGarminDetails } from './src/GarminSetup';
@@ -807,6 +809,21 @@ function CoachApp() {
     );
   }
 
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && /[?&]qr=demo/.test(window.location.search)) {
+    const demoLink = 'http://10.181.114.174:8093/sync/pair?code=123456';
+    return (
+      <View style={styles.shell}>
+        <StatusBar style="dark" />
+        <View style={styles.centerPanel}>
+          <Text style={styles.cardTitle}>配对二维码自检</Text>
+          <Text style={styles.small}>{demoLink}</Text>
+          <QrCode text={demoLink} size={220} />
+          <Text style={styles.small}>用手机相机扫一下：应打开「交我跑 · 设备配对」页并显示配对码 123456</Text>
+        </View>
+      </View>
+    );
+  }
+
   if (ready && !state.onboarded) {
     return (
       <View style={styles.shell}>
@@ -925,6 +942,8 @@ function Editor({ sheet, state, date, notice, onSave, onClose }: {
   const [distance, setDistance] = useState('');
   const [heartRate, setHeartRate] = useState('');
   const [action, setAction] = useState<ChangeAction>('换课');
+  const [notation, setNotation] = useState('');
+  const [notationHint, setNotationHint] = useState('');
   const [reason, setReason] = useState<ChangeReason>('日程冲突');
   const [target, setTarget] = useState(sheet.type === 'workout' ? addDays(sheet.date, 1) : state.cycleStart);
   const [weeks, setWeeks] = useState(String(state.weeks));
@@ -933,6 +952,26 @@ function Editor({ sheet, state, date, notice, onSave, onClose }: {
   const [error, setError] = useState('');
   const title = sheet.type === 'checkin' ? '晨间打卡' : sheet.type === 'cycle' ? '训练周期' : sheet.type === 'classify' ? '确认活动归属' :
     sheet.type === 'log' ? '补记活动' : entry ? '调整训练' : '添加训练';
+
+  function applyNotationText(text: string) {
+    setNotation(text);
+    const parsed = parseNotationBlock(text);
+    if (!parsed) {
+      setNotationHint(text.trim() ? '没认出来，可参考：10km easy @5′30″ / 3×2km LT2 @4′25″ w/1km jog' : '');
+      return;
+    }
+    const label = formatNotation(parsed);
+    const minutesFromPace = parsed.paceSecPerKm && parsed.distanceKm ? Math.round(parsed.distanceKm * parsed.paceSecPerKm / 60) : undefined;
+    const repKm = parsed.intervals ? (parsed.intervals.distanceKm ?? (parsed.intervals.meters ?? 0) / 1000) * parsed.intervals.reps : undefined;
+    const minutesFromIntervals = repKm && parsed.paceSecPerKm ? Math.round(repKm * parsed.paceSecPerKm / 60) : undefined;
+    const total = parsed.totalKm ?? parsed.distanceKm;
+    if (!activityName.trim()) setActivityName(workoutTypeOf(parsed));
+    if (total) setDistance(String(total));
+    const minutesValue = parsed.minutes ?? minutesFromPace ?? minutesFromIntervals;
+    if (minutesValue) setMinutes(String(Math.round(minutesValue)));
+    setDetail(label);
+    setNotationHint('已识别：' + label);
+  }
 
   function changeSymptom(item: Symptom) {
     const selected = item === '无不适' ? [] : form.symptoms.includes(item)
@@ -979,6 +1018,7 @@ function Editor({ sheet, state, date, notice, onSave, onClose }: {
       const activity: Activity = {
         id: 'manual-' + Date.now(), date: sheet.date, time: '手动补记', title: activityName.trim(),
         minutes: amount, km, averageHr, role: '待归类', core: detail.trim() || undefined,
+        detail: notation.trim() ? { notation: formatNotation(parseNotationBlock(notation) ?? { kind: 'distance', intensity: 'easy' }) } : undefined,
       };
       onSave((current) => autoClassifyDay({
         ...current, activities: [...current.activities, activity], skipped: current.skipped.filter((day) => day !== logDay),
@@ -1064,7 +1104,10 @@ function Editor({ sheet, state, date, notice, onSave, onClose }: {
             </>}
             {sheet.type === 'log' && <>
               <Text style={styles.body}>{dateLabel(sheet.date)}</Text>
-              <Input label="活动名称" value={activityName} onChangeText={setActivityName} placeholder="例如 轻松跑" />
+              <Input label="训练记录简写（可粘贴，自动填下面各项）" value={notation} onChangeText={applyNotationText}
+        placeholder="例如 3×2km LT2 @4′25″ w/1km jog" />
+      {notationHint !== '' && <Text style={styles.small}>{notationHint}</Text>}
+      <Input label="活动名称" value={activityName} onChangeText={setActivityName} placeholder="例如 轻松跑" />
               <Input label="训练分钟数" value={minutes} onChangeText={setMinutes} numeric />
               <Input label="里程（公里，选填）" value={distance} onChangeText={setDistance} placeholder="例如 7.2" />
               <Input label="平均心率（次/分，选填）" value={heartRate} onChangeText={setHeartRate} numeric />
@@ -1177,5 +1220,6 @@ const styles = StyleSheet.create({
   field: { gap: 4 },
   input: { borderColor: border, borderWidth: 1, borderRadius: 8, minHeight: 41, paddingHorizontal: 9, paddingVertical: 7, color: ink, fontSize: 16 },
   multiline: { minHeight: 74, textAlignVertical: 'top' },
+  centerPanel: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 },
   notice: { backgroundColor: tint, color: ink, borderRadius: 8, padding: 10, fontSize: 13, lineHeight: 19 },
 });

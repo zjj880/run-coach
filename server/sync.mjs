@@ -96,6 +96,14 @@ export function createSyncLanServer(store, { port = 8093 } = {}) {
     const route = request.method + ' ' + (request.url ?? '').split('?')[0];
     try {
       if (route === 'GET /sync/ping') return send(200, { ok: true, app: 'jiaowopao' });
+      if (route === 'GET /sync/pair') {
+        const url = new URL(request.url ?? '/', 'http://localhost');
+        const code = (url.searchParams.get('code') ?? '').trim().slice(0, 6);
+        const lanList = lanUrls(port);
+        const html = pairPage(code, lanList);
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        return response.end(html);
+      }
       if (route === 'POST /sync/join') {
         const data = await readJson(request);
         if (!data?.code || !data?.state || typeof data.state !== 'object') throw Object.assign(new Error('缺少配对码或本机数据。'), { status: 400 });
@@ -111,4 +119,47 @@ export function createSyncLanServer(store, { port = 8093 } = {}) {
     server.once('error', failed);
     server.listen(port, '0.0.0.0', () => ready(server.address().port));
   }) };
+}
+
+function pairPage(code, urls) {
+  const safe = String(code ?? '').replace(/[^0-9]/g, '');
+  const list = urls.map((item) => '<li><code>' + item.replace('http://', '') + '</code></li>').join('');
+  return `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>交我跑 · 设备配对</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #F7F1E8; color: #243747; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .card { width: min(92vw, 380px); background: #fff; border: 1px solid #DED3C5; border-radius: 18px; padding: 22px;
+    box-shadow: 0 14px 40px rgba(36, 55, 71, 0.12); }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  .muted { color: #6b7b82; font-size: 13px; line-height: 20px; margin: 0 0 14px; }
+  .label { font-size: 12px; color: #8a938f; letter-spacing: 2px; margin: 14px 0 4px; }
+  .code { font-size: 44px; font-weight: 800; letter-spacing: 10px; color: #A83B2D; margin: 0; }
+  .addr { font-size: 14px; font-weight: 700; word-break: break-all; }
+  ul { padding-left: 18px; margin: 6px 0; }
+  code { background: #F3ECE3; border-radius: 6px; padding: 2px 6px; }
+  button { width: 100%; margin-top: 14px; padding: 12px; border: 0; border-radius: 12px; background: #A83B2D;
+    color: #fff; font-size: 15px; font-weight: 700; }
+  .steps { font-size: 13px; line-height: 22px; color: #3c4b52; margin-top: 12px; }
+</style></head>
+<body><div class="card">
+  <h1>交我跑 · 设备配对</h1>
+  <p class="muted">在手机的「我的 → 设备同步 → 手机端」填入下面的地址和配对码，即可合并训练数据。</p>
+  <div class="label">配对码</div>
+  <p class="code" id="code">${safe || '------'}</p>
+  <div class="label">电脑地址</div>
+  <ul>${list || '<li>没有找到局域网地址，请确认电脑已连 Wi-Fi</li>'}</ul>
+  <button onclick="copyCode()">复制配对码</button>
+  <p class="steps">1. 点上面的按钮复制配对码<br/>2. 打开交我跑 → 我的 → 设备同步 → 手机端<br/>3. 填地址 + 粘贴配对码 → 连接并合并<br/>4. 手机和电脑需要在同一个 Wi-Fi</p>
+</div>
+<script>
+function copyCode() {
+  const text = document.getElementById('code').textContent.trim();
+  if (navigator.clipboard) { navigator.clipboard.writeText(text).then(() => alert('已复制：' + text)); }
+  else { prompt('手动复制配对码', text); }
+}
+</script></body></html>`;
 }

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { dateLabel, noteKinds, periodTotals, visibleActivities, type Activity, type CoachState, type NoteKind, type TrainingNote } from './training';
 import { activityCalories } from './nutrition';
+import { activityNotationLine } from './notation';
 
 const pace = (activity: Activity) => {
   if (!activity.km || !activity.minutes) return undefined;
@@ -117,6 +118,10 @@ export function RecordsView({ state, onEditPeriods, onImportRecords, onClassify,
                 </View>
                 <Text style={styles.small}>{dateLabel(activity.date)} · {activity.time || '—'} · {activity.role}{period ? ' · ' + period.name : ''}</Text>
                 {metrics !== '' && <Text style={styles.metrics}>{metrics}</Text>}
+                {(() => {
+                  const notation = activityNotationLine(activity, { age: state.profile?.age });
+                  return notation ? <Text style={styles.notation}>{notation}</Text> : null;
+                })()}
                 <View style={styles.actions}>
                   <Text style={styles.link} onPress={() => onClassify(activity)}>改归属</Text>
                   <Text style={styles.link} onPress={() => onReview(activity.date)}>查看评估</Text>
@@ -217,6 +222,7 @@ const styles = StyleSheet.create({
   groupLabel: { color: brandTheme.muted, fontSize: 13, fontWeight: '800', marginTop: 6 },
   activity: { backgroundColor: '#fff', borderWidth: 1, borderColor: brandTheme.border, borderRadius: 12, padding: 12, gap: 3 },
   activityTitle: { color: brandTheme.ink, fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  notation: { fontSize: 12.5, color: brandTheme.accent, fontWeight: '700', letterSpacing: 0.2 },
   metrics: { color: brandTheme.bodyInk, fontSize: 13, lineHeight: 19 },
   small: { color: brandTheme.muted, fontSize: 12, lineHeight: 18 },
   actions: { flexDirection: 'row', gap: 14, marginTop: 3, alignItems: 'center' },

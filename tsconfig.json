@@ -4,5 +4,9 @@
     "strict": true,
     "allowImportingTsExtensions": true
   },
-  "exclude": ["node_modules", "dist", ".expo"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    ".expo"
+  ]
 }
