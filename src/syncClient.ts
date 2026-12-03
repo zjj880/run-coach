@@ -6,6 +6,16 @@ import type { SyncSummary } from './sync.ts';
 
 export type JoinResult = { summary: SyncSummary; state: CoachState };
 
+/** 带 HTTP 状态码的同步错误，方便界面区分"配对码过期/错误"和"网络不通"。 */
+export class SyncRequestError extends Error {
+  status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = 'SyncRequestError';
+    this.status = status;
+  }
+}
+
 export async function joinDesktop(input: {
   address: string;
   code: string;
@@ -15,7 +25,7 @@ export async function joinDesktop(input: {
 }): Promise<JoinResult> {
   const fetchImpl = input.fetchImpl ?? fetch;
   const code = (input.code || '').trim();
-  if (!/^\d{6}$/.test(code)) throw new Error('请输入电脑上显示的 6 位配对码。');
+  if (!/^\d{6}$/.test(code)) throw new SyncRequestError('请输入电脑上显示的 6 位配对码。');
   const base = normalizeSyncAddress(input.address);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), input.timeoutMs ?? 60_000);
@@ -29,7 +39,7 @@ export async function joinDesktop(input: {
     });
   } catch (error) {
     const aborted = controller.signal.aborted;
-    throw new Error(aborted
+    throw new SyncRequestError(aborted
       ? '连接电脑超时：确认手机和电脑在同一个 Wi-Fi，且电脑上的配对码还在有效期内。'
       : '连不上电脑：确认地址正确、电脑开着，并和手机在同一个 Wi-Fi（校园网可能隔离设备）。');
   } finally {
@@ -37,7 +47,7 @@ export async function joinDesktop(input: {
   }
   const data = (await response.json().catch(() => null)) as (JoinResult & { error?: string }) | null;
   if (!response.ok || !data?.state) {
-    throw new Error(data?.error || '同步失败：电脑没有返回数据，请重试。');
+    throw new SyncRequestError(data?.error || '同步失败：电脑没有返回数据，请重试。', response.status);
   }
   return { summary: data.summary, state: data.state };
 }

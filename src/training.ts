@@ -2,7 +2,7 @@ import type { SavedReview } from './evaluation';
 import type { ScheduleBook } from './schedule';
 import type { ActivityDetail, GarminSnapshot, GarminSync } from './garmin';
 import type { CoachDay } from './coach';
-import type { IntakeEntry, Profile, WaterEntry } from './nutrition';
+import type { FoodItem, IntakeEntry, Profile, WaterEntry } from './nutrition';
 import type { FitActivity } from './fit';
 
 export const workoutTypes = ['轻松跑', '节奏跑', '间歇跑', '长跑', '力量训练', '休息'] as const;
@@ -79,6 +79,8 @@ export type CoachState = {
   profile?: Profile;
   /** 饮食记录（千卡）。 */
   intake?: IntakeEntry[];
+  /** 常用食物收藏（记饮食时一键添加）。 */
+  foodFavorites?: FoodItem[];
   /** 饮水记录（毫升）。 */
   water?: WaterEntry[];
   /** 是否已经过欢迎页（首次安装为 false，演示模式为 true）。 */

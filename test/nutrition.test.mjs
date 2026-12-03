@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  activityCalories, basalMetabolicRate, dailyCalories, neatFactor, profileIsComplete, waterGoalMl,
+  activityCalories, addFavorite, basalMetabolicRate, dailyCalories, isFavorite, neatFactor, profileIsComplete,
+  recentFoodsFromIntake, removeFavorite, waterGoalMl,
 } from '../src/nutrition.ts'
 
 const male = {
@@ -82,4 +83,35 @@ test('missing profile yields no budget; water goal falls back to weight', () => 
   assert.equal(waterGoalMl(male), 2100)
   assert.equal(waterGoalMl(undefined), 2000)
   assert.equal(waterGoalMl({ ...male, waterGoalMl: 2600 }), 2600)
+})
+
+test('recent foods are deduplicated by label with the newest kcal first', () => {
+  const entries = [
+    { id: 'i1', date: '2026-12-01', kcal: 420, label: '食堂鸡腿饭' },
+    { id: 'i2', date: '2026-12-02', kcal: 650, label: '食堂鸡腿饭' },
+    { id: 'i3', date: '2026-12-02', kcal: 90, label: '香蕉' },
+    { id: 'i4', date: '2026-12-03', kcal: 210, label: '豆浆 + 鸡蛋' },
+    { id: 'i5', date: '2026-12-03', kcal: 300 },
+    { id: 'i6', date: '2026-12-03', kcal: 0, label: '   ' },
+  ]
+  const recent = recentFoodsFromIntake(entries, 4)
+  assert.deepEqual(recent.map((item) => item.label), ['豆浆 + 鸡蛋', '食堂鸡腿饭', '香蕉'])
+  assert.equal(recent.find((item) => item.label === '食堂鸡腿饭').kcal, 650)
+  assert.equal(recentFoodsFromIntake([], 5).length, 0)
+  assert.equal(recentFoodsFromIntake(entries, 1).length, 1)
+})
+
+test('favorites add, replace and remove by label', () => {
+  assert.deepEqual(addFavorite(undefined, { label: '香蕉', kcal: 90 }), [{ label: '香蕉', kcal: 90 }])
+  const list = addFavorite(addFavorite([], { label: '香蕉', kcal: 90 }), { label: '食堂鸡腿饭', kcal: 650 })
+  assert.deepEqual(list.map((item) => item.label), ['食堂鸡腿饭', '香蕉'])
+  const updated = addFavorite(list, { label: '香蕉', kcal: 100 })
+  assert.equal(updated.length, 2)
+  assert.equal(updated.find((item) => item.label === '香蕉').kcal, 100)
+  assert.equal(isFavorite(updated, '香蕉'), true)
+  assert.equal(isFavorite(updated, '馒头'), false)
+  assert.deepEqual(removeFavorite(updated, '香蕉').map((item) => item.label), ['食堂鸡腿饭'])
+  assert.equal(addFavorite(list, { label: '   ', kcal: 100 }).length, 2)
+  assert.equal(addFavorite(undefined, { label: '', kcal: 1 }).length, 0)
+  assert.equal(addFavorite(list, { label: '新食物', kcal: 123 }).length, 3)
 })

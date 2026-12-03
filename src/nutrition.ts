@@ -29,6 +29,8 @@ export type Profile = {
 };
 
 export type IntakeEntry = { id: string; date: string; kcal: number; label?: string };
+/** 可复用的食物条目（收藏 / 最近吃过 / 快捷添加共用）。 */
+export type FoodItem = { label: string; kcal: number };
 export type WaterEntry = { id: string; date: string; ml: number };
 
 export const profileIsComplete = (profile?: Profile | null): profile is Profile =>
@@ -166,3 +168,38 @@ export const quickFoods: { label: string; kcal: number }[] = [
   { label: '鸡胸肉 100g', kcal: 120 },
   { label: '酸奶 1 杯', kcal: 120 },
 ];
+
+// ---------- 食物收藏与"最近吃过" ----------
+
+/** 从饮食记录里取最近吃过的食物：按名称去重、保留最近一次的热量，最新的在前。 */
+export function recentFoodsFromIntake(entries: IntakeEntry[], limit = 6): FoodItem[] {
+  const seen = new Set<string>();
+  const result: FoodItem[] = [];
+  const sorted = [...entries].sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
+  for (const entry of sorted) {
+    const label = (entry.label ?? '').trim();
+    if (!label || seen.has(label)) continue;
+    seen.add(label);
+    result.push({ label, kcal: entry.kcal });
+    if (result.length >= Math.max(1, limit)) break;
+  }
+  return result;
+}
+
+/** 加入收藏（同名覆盖热量，最新的排最前）。 */
+export function addFavorite(list: FoodItem[] | undefined, item: FoodItem): FoodItem[] {
+  const label = item.label.trim();
+  if (!label) return list ?? [];
+  const rest = (list ?? []).filter((food) => food.label !== label);
+  return [{ label, kcal: Math.round(item.kcal) }, ...rest].slice(0, 12);
+}
+
+/** 取消收藏。 */
+export function removeFavorite(list: FoodItem[] | undefined, label: string): FoodItem[] {
+  return (list ?? []).filter((food) => food.label !== label.trim());
+}
+
+/** 是否已收藏。 */
+export function isFavorite(list: FoodItem[] | undefined, label: string): boolean {
+  return (list ?? []).some((food) => food.label === label.trim());
+}

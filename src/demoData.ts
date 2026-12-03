@@ -195,6 +195,11 @@ export function buildDemoState(today: string): CoachState {
       { id: 'demo-intake-3', date: today, kcal: 210, label: '加餐：香蕉 + 酸奶' },
       { id: 'demo-intake-4', date: addDays(today, -1), kcal: 1800, label: '全天合计' },
     ],
+    foodFavorites: [
+      { label: '食堂鸡腿饭', kcal: 650 },
+      { label: '豆浆 + 鸡蛋', kcal: 210 },
+      { label: '香蕉', kcal: 90 },
+    ],
     water: [
       { id: 'demo-water-1', date: today, ml: 300 },
       { id: 'demo-water-2', date: today, ml: 500 },

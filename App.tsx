@@ -17,7 +17,7 @@ import { WelcomeScreen } from './src/WelcomeScreen';
 import { GuidedTour, type TourStep } from './src/GuidedTour';
 import { buildDemoState } from './src/demoData';
 import { appVersionLabel } from './src/version';
-import { waterGoalMl, type IntakeEntry, type Profile, type WaterEntry } from './src/nutrition';
+import { waterGoalMl, type FoodItem, type IntakeEntry, type Profile, type WaterEntry } from './src/nutrition';
 import type { CoachDay } from './src/coach';
 import { canReviewTraining, trainingComparison, trainingReviewInput, type SavedReview } from './src/evaluation';
 import { GarminSetup, pullGarmin, pullGarminDetails } from './src/GarminSetup';
@@ -139,6 +139,14 @@ function CoachApp() {
   const [week, setWeek] = useState(0);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [notice, setNotice] = useState('');
+  // 仅 Web：用 ?sheet=intake / water / sync 直接打开弹窗，方便截图与自测
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const match = /[?&]sheet=(intake|water|sync)/.exec(window.location.search);
+    if (!match) return;
+    const timer = setTimeout(() => { setSheet({ type: match[1] as 'intake' | 'water' | 'sync' }); }, 1200);
+    return () => clearTimeout(timer);
+  }, []);
   const [storageError, setStorageError] = useState(false);
   const [details, setDetails] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -300,6 +308,10 @@ function CoachApp() {
     setState((current) => ({ ...current, intake: [...(current.intake ?? []), entry] }));
   }
 
+  function setFoodFavorites(list: FoodItem[]) {
+    setState((current) => ({ ...current, foodFavorites: list }));
+  }
+
   function deleteIntake(id: string) {
     setState((current) => ({ ...current, intake: (current.intake ?? []).filter((item) => item.id !== id) }));
   }
@@ -397,6 +409,43 @@ function CoachApp() {
     setState((current) => ({ ...current, reviews: { ...current.reviews, [day]: review } }));
   }
 
+  function confirmAdvice() {
+    const proposal = {
+      title: advice.title,
+      training: advice.reason,
+      recovery: advice.recovery,
+      nutrition: advice.nutrition,
+    };
+    const signature = JSON.stringify(coachContext);
+    setState((current) => {
+      const day = current.coaching?.[date] ?? { messages: [] };
+      return { ...current, coaching: { ...current.coaching, [date]: { ...day, confirmed: { signature, proposal }, draft: undefined } } };
+    });
+    if (advice.action && advice.replacement && active?.current) {
+      setState((current) => autoClassifyDates(changePlan(current, active.id, advice.action!, advice.changeReason ?? '疲劳', advice.replacement), [date]).state);
+      setNotice('已按建议执行：今天改成「' + advice.replacement.type + '」，课表里记录了调整。');
+    } else {
+      setNotice('已按今日建议执行，训练、恢复和饮食都记下来了。');
+    }
+  }
+
+  function unconfirmAdvice() {
+    setState((current) => {
+      const day = current.coaching?.[date];
+      if (!day) return current;
+      const next = { ...day };
+      delete next.confirmed;
+      return { ...current, coaching: { ...current.coaching, [date]: next } };
+    });
+    setNotice('已取消今天的确认，可以重新选择。');
+  }
+
+  function restToday() {
+    if (!active?.current) { setNotice('今天课表本来就是休息，记得补水和拉伸。'); return; }
+    setState((current) => autoClassifyDates(changePlan(current, active.id, '取消', '疲劳'), [date]).state);
+    setNotice('今天已改成休息，课表里记录了这次调整（原因：疲劳）。');
+  }
+
   function saveCoaching(day: CoachDay) {
     setState((current) => ({ ...current, coaching: { ...current.coaching, [date]: day } }));
   }
@@ -483,9 +532,16 @@ function CoachApp() {
               <View style={styles.heroDivider} />
               <Text style={styles.heroPlan}>当前课表  ·  {active?.current ? workoutLabel(active.current) : '休息或未安排'}</Text>
             </View>
+            {!confirmed && (
+              <View style={styles.actions}>
+                <Action label="照此执行" icon="check" onPress={confirmAdvice} />
+                <Action label="今天改成休息" secondary onPress={restToday} />
+              </View>
+            )}
             <View style={styles.actions}>
               <Action label={coaching?.messages.length ? '继续和 AI 教练聊' : '和 AI 教练聊聊'} icon="chat-outline" onPress={() => open({ type: 'coach' })} />
               {active && <Action label="调整课表" secondary onPress={() => open({ type: 'workout', date, entry: active })} />}
+              {confirmed && <Action label="取消确认" secondary onPress={unconfirmAdvice} />}
             </View>
             {!confirmed && coaching?.confirmed && <Text style={styles.small}>今天的数据已更新，可继续对话并重新确认方案。</Text>}
             {pending > 0 && <Card><Text style={styles.cardTitle}>{pending} 条活动待归类</Text>
@@ -813,7 +869,7 @@ function CoachApp() {
         onMerged={(merged, message) => { setState(() => merged); setSheet(null); setNotice(message); }}
         onClose={closeSheet} />}
       {sheet?.type === 'profile' && <ProfileEditor profile={state.profile} onSave={saveProfile} onClose={closeSheet} />}
-      {sheet?.type === 'intake' && <IntakeDialog entries={state.intake ?? []} onAdd={addIntake} onDelete={deleteIntake} onClose={closeSheet} />}
+      {sheet?.type === 'intake' && <IntakeDialog entries={state.intake ?? []} favorites={state.foodFavorites} onAdd={addIntake} onDelete={deleteIntake} onFavoritesChange={setFoodFavorites} onClose={closeSheet} />}
       {sheet?.type === 'water' && <WaterDialog entries={state.water ?? []} goal={waterGoalMl(state.profile)}
         onAdd={addWater} onDelete={deleteWater} onClose={closeSheet} />}
       {sheet?.type === 'noteEdit' && <NoteEditor note={sheet.note} today={date}

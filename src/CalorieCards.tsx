@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Dialog, Field } from './AiTools';
 import {
-  activityLevels, dailyCalories, goals, profileIsComplete, quickFoods, sexes,
-  type ActivityLevel, type Goal, type IntakeEntry, type Profile, type Sex, type WaterEntry,
+  activityLevels, addFavorite, dailyCalories, goals, isFavorite, profileIsComplete, quickFoods, recentFoodsFromIntake,
+  removeFavorite, sexes,
+  type ActivityLevel, type FoodItem, type Goal, type IntakeEntry, type Profile, type Sex, type WaterEntry,
 } from './nutrition';
 import { brandTheme } from './brandTheme';
 import type { CoachState } from './training';
@@ -61,10 +62,12 @@ export function ProfileEditor({ profile, onSave, onClose }: {
   </Dialog>;
 }
 
-export function IntakeDialog({ entries, onAdd, onDelete, onClose }: {
+export function IntakeDialog({ entries, favorites, onAdd, onDelete, onFavoritesChange, onClose }: {
   entries: IntakeEntry[];
+  favorites?: FoodItem[];
   onAdd: (entry: IntakeEntry) => void;
   onDelete: (id: string) => void;
+  onFavoritesChange?: (list: FoodItem[]) => void;
   onClose: () => void;
 }) {
   const [label, setLabel] = useState('');
@@ -72,6 +75,7 @@ export function IntakeDialog({ entries, onAdd, onDelete, onClose }: {
   const [notice, setNotice] = useState('');
   const list = entries.filter((entry) => entry.date === today());
   const total = list.reduce((sum, entry) => sum + entry.kcal, 0);
+  const recent = recentFoodsFromIntake(entries, 6);
 
   function add(value: number, name?: string) {
     if (!(value > 0 && value <= 5000)) { setNotice('热量请填 1–5000 千卡。'); return; }
@@ -81,20 +85,58 @@ export function IntakeDialog({ entries, onAdd, onDelete, onClose }: {
     setNotice('');
   }
 
+  function toggleFavorite(food: FoodItem) {
+    if (!onFavoritesChange) return;
+    onFavoritesChange(isFavorite(favorites, food.label) ? removeFavorite(favorites, food.label) : addFavorite(favorites, food));
+    setNotice(isFavorite(favorites, food.label) ? '已取消收藏：' + food.label : '已收藏：' + food.label + '，下次点一下就能记。');
+  }
+
+  function foodChips(items: FoodItem[], removable: boolean) {
+    return <View style={styles.chips}>{items.map((food) => {
+      const saved = isFavorite(favorites, food.label);
+      return <View key={food.label} style={styles.foodChip}>
+        <Pressable accessibilityRole="button" accessibilityLabel={'添加 ' + food.label} onPress={() => add(food.kcal, food.label)} style={styles.foodTap}>
+          <Text style={styles.chipText}>{food.label} · {food.kcal}</Text>
+        </Pressable>
+        {onFavoritesChange && <Pressable accessibilityRole="button" hitSlop={6}
+          accessibilityLabel={(removable || saved ? '取消收藏 ' : '收藏 ') + food.label}
+          onPress={() => toggleFavorite(food)} style={styles.starButton}>
+          <Text style={[styles.star, (removable || saved) && styles.starActive]}>{removable || saved ? '★' : '☆'}</Text>
+        </Pressable>}
+      </View>;
+    })}</View>;
+  }
+
+  const hasFavorites = Boolean(favorites && favorites.length);
+  const hasRecent = recent.length > 0;
+
   return <Dialog title="记一笔饮食" onClose={onClose} footer={<Button label="完成" onPress={onClose} />}>
-    <Text style={styles.body}>今天已记录 {list.length} 笔，共 {total} 千卡。</Text>
+    <Text style={styles.body}>今天已记录 {list.length} 笔，共 {total} 千卡。点一下就能加，★ 收藏下次直接用。</Text>
+    {hasFavorites && <>
+      <Text style={styles.label}>常用（点一下添加）</Text>
+      {foodChips(favorites ?? [], true)}
+    </>}
+    {hasRecent && <>
+      <Text style={styles.label}>最近吃过</Text>
+      {foodChips(recent, false)}
+    </>}
     <Text style={styles.label}>快捷添加</Text>
-    <View style={styles.chips}>{quickFoods.map((food) => <Pressable key={food.label} accessibilityRole="button"
-      onPress={() => add(food.kcal, food.label)} style={styles.chip}>
-      <Text style={styles.chipText}>{food.label} · {food.kcal}</Text></Pressable>)}</View>
+    {foodChips(quickFoods, false)}
     <Field label="热量（千卡）" value={kcal} onChangeText={setKcal} placeholder="例如 350" />
     <Field label="备注（选填）" value={label} onChangeText={setLabel} placeholder="例如 食堂午餐" maxLength={40} />
     <View style={styles.row}><Button label="添加" onPress={() => add(Number(kcal))} /></View>
+    {hasFavorites === false && <Text style={styles.muted}>还没有常用食物：给上面的快捷食物点 ☆ 收藏，或记一笔后在这里收藏。</Text>}
     {list.length > 0 && <>
       <Text style={styles.label}>今天已记</Text>
       {list.map((entry) => <View key={entry.id} style={styles.listRow}>
         <Text style={styles.listText}>{entry.label ?? '饮食'} · {entry.kcal} 千卡</Text>
-        <Pressable accessibilityRole="button" onPress={() => onDelete(entry.id)}><Text style={styles.remove}>删除</Text></Pressable>
+        <View style={styles.row}>
+          {onFavoritesChange && entry.label && <Pressable accessibilityRole="button" accessibilityLabel={'收藏 ' + entry.label}
+            onPress={() => { onFavoritesChange(addFavorite(favorites, { label: entry.label as string, kcal: entry.kcal })); setNotice('已收藏：' + entry.label); }}>
+            <Text style={[styles.star, isFavorite(favorites, entry.label) && styles.starActive]}>★</Text>
+          </Pressable>}
+          <Pressable accessibilityRole="button" onPress={() => onDelete(entry.id)}><Text style={styles.remove}>删除</Text></Pressable>
+        </View>
       </View>)}
     </>}
     {notice !== '' && <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text>}
@@ -218,6 +260,11 @@ const styles = StyleSheet.create({
   listText: { fontSize: 13, color: brandTheme.ink },
   remove: { fontSize: 13, color: '#8c2929', fontWeight: '700' },
   notice: { backgroundColor: brandTheme.tint, color: brandTheme.ink, fontSize: 13, lineHeight: 19, borderRadius: 8, padding: 9 },
+  foodChip: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: brandTheme.border, borderRadius: 10, backgroundColor: '#fff', overflow: 'hidden' },
+  foodTap: { paddingHorizontal: 9, paddingVertical: 8 },
+  starButton: { paddingHorizontal: 6, paddingVertical: 6 },
+  star: { fontSize: 15, color: brandTheme.hint },
+  starActive: { color: brandTheme.accent },
 });
 
 export { profileIsComplete };
